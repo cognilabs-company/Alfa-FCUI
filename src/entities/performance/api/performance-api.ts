@@ -1,6 +1,32 @@
 import { http } from '../../../shared/api/http';
 import type { ApiResponse } from '../../../shared/types/api';
-import type { CoachGroup, GroupPerformanceTable } from '../types/performance';
+import type { CoachGroup, GroupPerformanceTable, Match } from '../types/performance';
+
+// All matches across the user's groups (home or away) — results landing.
+export async function getAllMatches(seasonYear: number): Promise<Match[]> {
+  const { data } = await http.get<ApiResponse<Match[]>>(`/coach/performance/matches`, {
+    params: { season_year: seasonYear },
+  });
+  return data?.data ?? [];
+}
+
+// Matches for one group, oriented so this group is the "home" side.
+export async function getGroupMatches(groupId: string | number, seasonYear: number): Promise<Match[]> {
+  const { data } = await http.get<ApiResponse<Match[]>>(`/coach/groups/${groupId}/performance`, {
+    params: { season_year: seasonYear },
+  });
+  return data?.data ?? [];
+}
+
+// Reuse the existing performance-table rows as a group roster (student list)
+// for the "add match" lineup builder.
+export async function getGroupRoster(groupId: string | number, seasonYear: number): Promise<Array<{ student_id: number; student_name: string }>> {
+  const { data } = await http.get<ApiResponse<GroupPerformanceTable & { rows: Array<{ student_id: number; student_name: string }> }>>(
+    `/coach/groups/${groupId}/performance-table`,
+    { params: { season_year: seasonYear } },
+  );
+  return (data?.data as any)?.rows ?? [];
+}
 
 // The performance table is used by coaches, head coaches and admins, but each
 // role sees groups through a different endpoint (/coach/groups only returns

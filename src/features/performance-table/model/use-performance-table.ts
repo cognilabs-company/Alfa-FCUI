@@ -1,5 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { getCoachGroups, getGroupPerformanceTable } from '../../../entities/performance/api/performance-api';
+import {
+  getCoachGroups, getGroupPerformanceTable,
+  getAllMatches, getGroupMatches, getGroupRoster,
+} from '../../../entities/performance/api/performance-api';
 
 export function useCoachGroupsQuery() {
   return useQuery({
@@ -14,5 +17,29 @@ export function useGroupPerformanceTableQuery(groupId: string | number, seasonYe
     queryKey: ['group-performance-table', String(groupId || ''), seasonYear],
     queryFn: () => getGroupPerformanceTable(groupId, seasonYear),
     enabled: Boolean(groupId),
+  });
+}
+
+export function useAllMatchesQuery(seasonYear: number, enabled = true) {
+  return useQuery({
+    queryKey: ['perf-all-matches', seasonYear],
+    queryFn: () => getAllMatches(seasonYear),
+    enabled,
+  });
+}
+
+export function useGroupMatchesQuery(groupId: string | number, seasonYear: number, enabled = true) {
+  return useQuery({
+    queryKey: ['perf-group-matches', String(groupId || ''), seasonYear],
+    queryFn: () => getGroupMatches(groupId, seasonYear),
+    enabled: enabled && Boolean(groupId),
+  });
+}
+
+export function useGroupRosterQuery(groupId: string | number, seasonYear: number, enabled = true) {
+  return useQuery({
+    queryKey: ['perf-roster', String(groupId || ''), seasonYear],
+    queryFn: () => getGroupRoster(groupId, seasonYear),
+    enabled: enabled && Boolean(groupId),
   });
 }

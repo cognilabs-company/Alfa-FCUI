@@ -58,6 +58,26 @@ export async function apiReorderCoachPerformanceTableColumns(groupId, data) {
   return apiFetch(`/coach/groups/${groupId}/performance-table/columns-reorder`, { method: 'PATCH', body: JSON.stringify(data) });
 }
 
+// Match-centric "Natijalar" endpoints
+export async function apiCreatePerformanceMatch(groupId, data) {
+  return apiFetch(`/coach/groups/${groupId}/performance/matches`, { method: 'POST', body: JSON.stringify(data) });
+}
+
+export async function apiUpdatePerformanceMatch(matchId, data, viewGroupId) {
+  const qs = viewGroupId ? `?view_group_id=${encodeURIComponent(viewGroupId)}` : '';
+  return apiFetch(`/coach/performance/matches/${matchId}${qs}`, { method: 'PUT', body: JSON.stringify(data) });
+}
+
+export async function apiDeletePerformanceMatch(matchId) {
+  return apiFetch(`/coach/performance/matches/${matchId}`, { method: 'DELETE' });
+}
+
+// Lightweight live update: status / minute / score (no lineup replace)
+export async function apiPatchPerformanceMatchState(matchId, data, viewGroupId) {
+  const qs = viewGroupId ? `?view_group_id=${encodeURIComponent(viewGroupId)}` : '';
+  return apiFetch(`/coach/performance/matches/${matchId}/state${qs}`, { method: 'PATCH', body: JSON.stringify(data) });
+}
+
 export async function apiGetCoachGroupPerformanceTableExportUrl(groupId, season_year) {
   return `${BASE_URL}/coach/groups/${groupId}/performance-table/export?season_year=${encodeURIComponent(season_year)}`;
 }
