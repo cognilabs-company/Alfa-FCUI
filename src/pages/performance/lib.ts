@@ -1,0 +1,197 @@
+// @ts-nocheck
+/* Pure helpers for the "Natijalar" page: dates, crest codes, outcomes, aggregates. */
+
+export const MONTHS_UZ = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
+export const MONTHS_SHORT = ['Yan', 'Fev', 'Mar', 'Apr', 'May', 'Iyn', 'Iyl', 'Avg', 'Sen', 'Okt', 'Noy', 'Dek'];
+export const monthName = (m) => MONTHS_UZ[m - 1] || '';
+
+/** 'YYYY-MM-DD…' → {y, m, d} without timezone surprises. */
+export function parseISO(iso) {
+  const s = String(iso || '');
+  const mt = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (!mt) return null;
+  return { y: Number(mt[1]), m: Number(mt[2]), d: Number(mt[3]) };
+}
+/** "4 Dekabr 2026" */
+export function fmtLong(iso) {
+  const p = parseISO(iso);
+  return p ? `${p.d} ${MONTHS_UZ[p.m - 1]} ${p.y}` : '';
+}
+/** "4 Dekabr" */
+export function fmtDay(iso) {
+  const p = parseISO(iso);
+  return p ? `${p.d} ${MONTHS_UZ[p.m - 1]}` : '';
+}
+/** "4 Dek" — only where space is tight */
+export function fmtShort(iso) {
+  const p = parseISO(iso);
+  return p ? `${p.d} ${MONTHS_SHORT[p.m - 1]}` : '';
+}
+const WEEKDAYS = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'];
+/** "Shanba" — computed in UTC so the calendar day never shifts */
+export function weekday(iso) {
+  const p = parseISO(iso);
+  return p ? WEEKDAYS[new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay()] : '';
+}
+export const matchMonth = (m) => (parseISO(m.match_date)?.m ?? null);
+
+export const outcome = (h, a) => (h == null || a == null ? null : h > a ? 'W' : h < a ? 'L' : 'D');
+export const outWord = (o) => (o === 'W' ? 'G‘alaba' : o === 'L' ? 'Mag‘lubiyat' : o === 'D' ? 'Durang' : '');
+export const outLetter = (o) => (o === 'W' ? 'G' : o === 'D' ? 'D' : o === 'L' ? 'M' : '·');
+
+export const STATUS_META = {
+  live: { cls: 'live', label: 'Jonli' },
+  scheduled: { cls: 'sched', label: 'Rejada' },
+  finished: { cls: 'fin', label: 'Tugadi' },
+};
+
+// Does this match have any real result data (vs an empty legacy grid column)?
+export const hasData = (m) => m.home_score != null || m.away_score != null || m.goals.length > 0 || m.participations.length > 0 || m.status === 'live';
+
+/** Build an API payload from a match (owner orientation — as returned by the "all" list). */
+export function toPayload(m) {
+  return {
+    season_year: m.season_year,
+    match_date: m.match_date || null,
+    tour_label: m.tour_label || null,
+    opponent: m.is_internal ? null : m.away_name,
+    opponent_group_id: m.is_internal ? m.away_group_id : null,
+    home_score: m.home_score ?? 0,
+    away_score: m.away_score ?? 0,
+    status: m.status || 'finished',
+    live_minute: m.live_minute ?? null,
+    participations: m.participations.map((p) => ({ student_id: p.student_id, status: p.status })),
+    goals: m.goals.map((g) => ({ student_id: g.student_id, minute: g.minute, assist_student_id: g.assist_student_id ?? null })),
+    subs: m.subs.map((s) => ({ out_student_id: s.out_student_id, in_student_id: s.in_student_id, minute: s.minute })),
+  };
+}
+
+/* ---------------- names, crests, colours ---------------- */
+
+const APOS = /[ʻʼ‘’'`´]/g;
+/** words made only of letters / digits (Uzbek apostrophes are glued into the word) */
+function words(name) {
+  return String(name || '').replace(APOS, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+}
+
+/**
+ * Short broadcast code for a team crest — letters/digits only.
+ *   "U-14 (2012)" → "U14", "U-14 B (2012)" → "U14B", "Paxtakor U-14" → "PAX",
+ *   "AGMK U-14" → "AGMK", "Nasaf" → "NAS".
+ */
+export function crestCode(name) {
+  let w = words(name).filter((x) => !/^akad/i.test(x));
+  if (w.length > 1) w = w.filter((x) => !/^(19|20)\d{2}$/.test(x)); // drop birth-year tags
+  if (!w.length) return '—';
+  const [a, b, c] = w;
+  // age group: "U" + "14" (+ squad letter)
+  if (/^[\p{L}]{1,2}$/u.test(a) && b && /^\d{1,2}$/.test(b)) {
+    let code = (a + b).toUpperCase();
+    if (c && /^[\p{L}]$/u.test(c)) code += c.toUpperCase();
+    return code.slice(0, 4);
+  }
+  if (/^[\p{Lu}\d]{2,4}$/u.test(a)) return a.toUpperCase(); // acronym (AGMK)
+  if (/^\d+$/.test(a)) return a.slice(0, 4);
+  return a.slice(0, 3).toUpperCase();
+}
+
+/** Person initials: "Mirzayev Ulug'bek" → "MU" (letters only). */
+export function initials(name) {
+  const w = words(name).filter((x) => /\p{L}/u.test(x));
+  if (!w.length) return '—';
+  return (w[0][0] + (w[1] ? w[1][0] : (w[0][1] || ''))).toUpperCase();
+}
+
+/** first word of a name (surname in "Surname Name") */
+export const surname = (name) => String(name || '').trim().split(/\s+/)[0] || '';
+
+
+/* ---------------- match helpers ---------------- */
+
+export function scorersOf(m, groupId) {
+  return m.goals.filter((g) => g.group_id === groupId)
+    .sort((a, b) => (a.minute ?? 999) - (b.minute ?? 999))
+    .map((g) => ({ name: g.student_name, minute: g.minute, assist: g.assist_name }));
+}
+
+/** cosmetic orientation: when filtered by a group that is the away side, show it first */
+export function displaySides(m, gid) {
+  const flip = gid && m.is_internal && m.away_group_id === gid;
+  if (flip) return { hName: m.away_name, hOurs: true, hScore: m.away_score, hGid: m.away_group_id, aName: m.home_group_name, aOurs: true, aScore: m.home_score, aGid: m.home_group_id };
+  return { hName: m.home_group_name, hOurs: true, hScore: m.home_score, hGid: m.home_group_id, aName: m.away_name, aOurs: m.is_internal, aScore: m.away_score, aGid: m.is_internal ? m.away_group_id : null };
+}
+
+/** "Karimov 12’ 67’, Aliyev 34’" — scorers grouped, each with the exact goal minutes */
+export function scorerPreview(list, max = 2) {
+  if (!list.length) return '';
+  const by = new Map();
+  list.forEach((s) => {
+    const k = surname(s.name);
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(s.minute);
+  });
+  const parts = [...by].map(([nm, mins]) => {
+    const timed = mins.filter((v) => v != null).map((v) => v + '’');
+    const untimed = mins.length - timed.length;
+    return [nm, ...timed, untimed > 0 && !timed.length && mins.length > 1 ? `×${mins.length}` : ''].filter(Boolean).join(' ');
+  });
+  return parts.slice(0, max).join(', ') + (parts.length > max ? ` +${parts.length - max}` : '');
+}
+
+export function sideList(m, groupId) {
+  const parts = m.participations.filter((p) => p.group_id === groupId);
+  const goalsBy = {}; const assistBy = {};
+  m.goals.forEach((g) => {
+    if (g.group_id !== groupId) return;
+    goalsBy[g.student_id] = (goalsBy[g.student_id] || 0) + 1;
+    if (g.assist_student_id) assistBy[g.assist_student_id] = (assistBy[g.assist_student_id] || 0) + 1;
+  });
+  const subIn = {}; const subOut = {};
+  m.subs.forEach((s) => { if (s.group_id === groupId) { subIn[s.in_student_id] = s.minute; subOut[s.out_student_id] = s.minute; } });
+  return {
+    start: parts.filter((p) => p.status === 'start'),
+    sub: parts.filter((p) => p.status === 'sub'),
+    out: parts.filter((p) => p.status === 'out'),
+    goalsBy, assistBy, subIn, subOut,
+  };
+}
+
+export function forGroup(m, gid) {
+  const isHome = m.home_group_id === gid;
+  return { gf: (isHome ? m.home_score : m.away_score) ?? 0, ga: (isHome ? m.away_score : m.home_score) ?? 0 };
+}
+export function summarize(list, gid) {
+  let w = 0, d = 0, l = 0, gf = 0, ga = 0, cs = 0;
+  list.forEach((m) => {
+    const r = gid ? forGroup(m, gid) : { gf: m.home_score ?? 0, ga: m.away_score ?? 0 };
+    const o = outcome(r.gf, r.ga);
+    if (o === 'W') w++; else if (o === 'D') d++; else if (o === 'L') l++;
+    gf += r.gf; ga += r.ga; if (r.ga === 0 && (m.home_score != null)) cs++;
+  });
+  return { n: list.length, w, d, l, gf, ga, cs };
+}
+
+export function aggregatePeople(matches, kind) {
+  const map = {};
+  matches.forEach((m) => m.goals.forEach((g) => {
+    if (kind === 'goal') { const k = g.student_id; if (!map[k]) map[k] = { id: k, name: g.student_name, gid: g.group_id, n: 0 }; map[k].n++; }
+    else if (g.assist_student_id) { const k = g.assist_student_id; if (!map[k]) map[k] = { id: k, name: g.assist_name || '—', gid: g.group_id, n: 0 }; map[k].n++; }
+  }));
+  return Object.values(map).sort((a, b) => b.n - a.n).slice(0, 10);
+}
+
+/** merged, minute-sorted event list (goals + subs) for a match */
+export function matchEvents(m) {
+  const homeId = m.home_group_id;
+  const ev = [];
+  m.goals.forEach((g, i) => ev.push({ key: 'g' + i, type: 'goal', min: g.minute, side: g.group_id === homeId ? 'h' : 'a', name: g.student_name, assist: g.assist_name }));
+  m.subs.forEach((s, i) => ev.push({ key: 's' + i, type: 'sub', min: s.minute, side: s.group_id === homeId ? 'h' : 'a', inn: s.in_name, out: s.out_name }));
+  if (!m.is_internal) {
+    for (let i = 0; i < Math.max(0, m.away_score ?? 0); i++) ev.push({ key: 'o' + i, type: 'goal', min: null, side: 'a', name: m.away_name, opp: true });
+  }
+  ev.sort((a, b) => (a.min ?? 999) - (b.min ?? 999));
+  return ev;
+}
+
+export const reducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
