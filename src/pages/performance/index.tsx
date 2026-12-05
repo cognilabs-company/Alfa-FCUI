@@ -398,7 +398,7 @@ function MatchDetail({ m, groups, onBack, onEdit, onDelete, onChanged }) {
           <span><i style={{ background: 'var(--accent)' }} />Asosiy</span>
           <span><i style={{ background: 'var(--info)' }} />Zaxiradan</span>
           <span><i style={{ background: 'var(--muted)' }} />O‘ynamadi</span>
-          <span>⚽ gol · 🅰 assist · ⇄ almashtirildi</span>
+          <span>⚽ gol · 🅰 assist · ↑ kirdi · ↓ chiqdi</span>
         </div>
       </div>
     </div>
@@ -456,14 +456,15 @@ function LineupCol({ m, groupId, name, ours }) {
   const L = sideList(m, groupId);
   const row = (p) => {
     const g = L.goalsBy[p.student_id] || 0, a = L.assistBy[p.student_id] || 0;
-    const subbed = L.subOut[p.student_id] ?? L.subIn[p.student_id];
+    const inMin = L.subIn[p.student_id], outMin = L.subOut[p.student_id];
     return (
       <div className={'pf-lu-row' + (p.status === 'out' ? ' outp' : '')} key={p.student_id}>
         <span className={'pos ' + p.status} />
         <span className="nm">{p.student_name}</span>
         {g > 0 && <span className="pf-mk g">⚽{g > 1 ? '×' + g : ''}</span>}
         {a > 0 && <span className="pf-mk a">🅰{a > 1 ? '×' + a : ''}</span>}
-        {subbed != null && <span className="pf-mk s">⇄{subbed}’</span>}
+        {inMin !== undefined && <span className="pf-mk si" title="Zaxiradan kirdi">↑{inMin != null ? `${inMin}’` : ''}</span>}
+        {outMin !== undefined && <span className="pf-mk so" title="Maydondan chiqdi">↓{outMin != null ? `${outMin}’` : ''}</span>}
       </div>
     );
   };
