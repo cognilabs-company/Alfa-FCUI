@@ -1,8 +1,9 @@
 // @ts-nocheck
 /* Statistika — season KPIs, goals by month (diverging), groups table with form, top boards. */
 import React from 'react';
-import { summarize, forGroup, outcome, outWord, aggregatePeople, fmtLong, matchMonth, monthName, MONTHS_SHORT, initials } from './lib';
+import { summarize, forGroup, outcome, outWord, aggregatePeople, fmtLong, matchMonth, monthName, monthShort, initials } from './lib';
 import { Count, Ring, Crest, ResultMark } from './ui';
+import { tr } from './i18n';
 
 export function StatsView({ matches, groups }) {
   const played = matches.filter((m) => m.home_score != null && m.status !== 'scheduled');
@@ -32,8 +33,8 @@ export function StatsView({ matches, groups }) {
   if (played.length === 0) {
     return (
       <div className="nt-empty">
-        <div className="t">Statistika uchun yakunlangan o‘yin yo‘q</div>
-        <div className="s">Birinchi natija kiritilgach, mavsum ko‘rsatkichlari shu yerda paydo bo‘ladi.</div>
+        <div className="t">{tr('Statistika uchun yakunlangan o‘yin yo‘q')}</div>
+        <div className="s">{tr('Birinchi natija kiritilgach, mavsum ko‘rsatkichlari shu yerda paydo bo‘ladi.')}</div>
       </div>
     );
   }
@@ -47,39 +48,39 @@ export function StatsView({ matches, groups }) {
     <>
       <div className="nt-kpis">
         <article className="nt-kpi" style={{ '--i': 0 }}>
-          <div className="k">G‘alaba ulushi</div>
+          <div className="k">{tr('G‘alaba ulushi')}</div>
           <div className="row">
             <Ring pct={winPct} size={88} stroke={3}><b className="nt-tab"><Count n={winPct} /><i>%</i></b></Ring>
             <ul className="wdl nt-tab">
-              <li><i className="w" />G‘alaba<b>{sm.w}</b></li>
-              <li><i className="d" />Durang<b>{sm.d}</b></li>
-              <li><i className="l" />Mag‘lubiyat<b>{sm.l}</b></li>
+              <li><i className="w" />{tr('G‘alaba')}<b>{sm.w}</b></li>
+              <li><i className="d" />{tr('Durang')}<b>{sm.d}</b></li>
+              <li><i className="l" />{tr('Mag‘lubiyat')}<b>{sm.l}</b></li>
             </ul>
           </div>
         </article>
 
         <article className="nt-kpi" style={{ '--i': 1 }}>
-          <div className="k">Gollar</div>
+          <div className="k">{tr('Gollar')}</div>
           <div className="big nt-tab"><b><Count n={sm.gf} /></b><span className="sep">:</span><b className="ga"><Count n={sm.ga} delay={120} /></b></div>
           <div className="nt-split" aria-hidden="true"><span className="f" style={{ '--w': sm.gf / gTot }} /><span className="a" style={{ '--w': sm.ga / gTot }} /></div>
-          <div className="legend"><span><i className="f" />Urildi</span><span><i className="a" />O‘tkazildi</span></div>
+          <div className="legend"><span><i className="f" />{tr('Urildi')}</span><span><i className="a" />{tr('O‘tkazildi')}</span></div>
         </article>
 
         <article className="nt-kpi" style={{ '--i': 2 }}>
-          <div className="k">Toza himoya</div>
+          <div className="k">{tr('Toza himoya')}</div>
           <div className="row">
             <Ring pct={csPct} size={88} stroke={3} tone="ink"><b className="nt-tab"><Count n={sm.cs} /></b></Ring>
-            <p className="cs-tx"><b className="nt-tab">{csPct}%</b> o‘yinda darvozaga gol o‘tkazilmagan</p>
+            <p className="cs-tx">{tr('{p}% o‘yinda darvozaga gol o‘tkazilmagan', { p: csPct })}</p>
           </div>
         </article>
 
         <article className="nt-kpi" style={{ '--i': 3 }}>
-          <div className="k">O‘yin boshiga</div>
+          <div className="k">{tr('O‘yin boshiga')}</div>
           <dl className="avgs nt-tab">
-            <div><dt>Urilgan</dt><dd>{avg(sm.gf)}</dd></div>
-            <div><dt>O‘tkazilgan</dt><dd>{avg(sm.ga)}</dd></div>
+            <div><dt>{tr('Urilgan')}</dt><dd>{avg(sm.gf)}</dd></div>
+            <div><dt>{tr('O‘tkazilgan')}</dt><dd>{avg(sm.ga)}</dd></div>
           </dl>
-          <div className="sub">{sm.n} ta yakunlangan o‘yin</div>
+          <div className="sub">{tr('{n} ta yakunlangan o‘yin', { n: sm.n })}</div>
         </article>
       </div>
 
@@ -87,12 +88,12 @@ export function StatsView({ matches, groups }) {
         <MonthChart rows={byMonth} />
         <section className="nt-card nt-gtable">
           <header className="nt-card-h">
-            <div className="t"><span className="nt-kicker">Reyting</span><h3>Guruhlar jadvali</h3></div>
-            <span className="nt-card-note">G‘alaba 3 · durang 1 ochko</span>
+            <div className="t"><span className="nt-kicker">{tr('Reyting')}</span><h3>{tr('Guruhlar jadvali')}</h3></div>
+            <span className="nt-card-note">{tr('G‘alaba 3 · durang 1 ochko')}</span>
           </header>
           <div className="nt-gt">
             <div className="nt-gt-row head" aria-hidden="true">
-              <span>#</span><span>Guruh</span><span className="c">O‘</span><span className="c">G-D-M</span><span className="c hide-sm">Gollar</span><span className="form">So‘nggi 5</span><span className="c">Ochko</span>
+              <span>#</span><span>{tr('Guruh')}</span><span className="c">{tr('O‘')}</span><span className="c">{tr('G-D-M')}</span><span className="c hide-sm">{tr('Gollar')}</span><span className="form">{tr('So‘nggi 5')}</span><span className="c">{tr('Ochko')}</span>
             </div>
             {perGroup.map((g, i) => (
               <div className="nt-gt-row" key={g.id} style={{ '--i': i }}>
@@ -112,8 +113,8 @@ export function StatsView({ matches, groups }) {
       </div>
 
       <div className="nt-boards">
-        <PeopleBoard k="To‘purarlar" title="Eng ko‘p gol" people={scorers} groups={groups} unit="gol" />
-        <PeopleBoard k="Assistentlar" title="Eng ko‘p assist" people={assisters} groups={groups} unit="assist" />
+        <PeopleBoard k={tr('To‘purarlar')} title={tr('Eng ko‘p gol')} people={scorers} groups={groups} unit="goal" />
+        <PeopleBoard k={tr('Assistentlar')} title={tr('Eng ko‘p assist')} people={assisters} groups={groups} unit="assist" />
       </div>
     </>
   );
@@ -126,19 +127,19 @@ function MonthChart({ rows }) {
   return (
     <section className="nt-card nt-mchart">
       <header className="nt-card-h">
-        <div className="t"><span className="nt-kicker">Oylar kesimida</span><h3>Urilgan va o‘tkazilgan gollar</h3></div>
-        <div className="nt-legend"><span><i className="sw f" />Urildi</span><span><i className="sw a" />O‘tkazildi</span></div>
+        <div className="t"><span className="nt-kicker">{tr('Oylar kesimida')}</span><h3>{tr('Urilgan va o‘tkazilgan gollar')}</h3></div>
+        <div className="nt-legend"><span><i className="sw f" />{tr('Urildi')}</span><span><i className="sw a" />{tr('O‘tkazildi')}</span></div>
       </header>
       <div className="nt-mchart-plot" style={{ '--n': rows.length }} onMouseLeave={() => setHover(null)}>
         <span className="base" aria-hidden="true" />
         {rows.map((r, i) => (
           <div key={r.mm} className={'col' + (hover === i ? ' on' : '')} style={{ '--i': i }}
             onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(null)} tabIndex={0}
-            aria-label={`${monthName(r.mm)}: ${r.gf} urildi, ${r.ga} o‘tkazildi, ${r.n} o‘yin`}>
+            aria-label={tr('{month}: {gf} urildi, {ga} o‘tkazildi, {n} o‘yin', { month: monthName(r.mm), gf: r.gf, ga: r.ga, n: r.n })}>
             <div className="up"><span className="v nt-tab">{r.gf}</span><span className="bar f" style={{ '--h': r.gf / max }} /></div>
             <div className="dn"><span className="bar a" style={{ '--h': r.ga / max }} /><span className="v nt-tab">{r.ga}</span></div>
-            <span className="mn">{MONTHS_SHORT[r.mm - 1]}</span>
-            {hover === i && <span className="tip"><b>{monthName(r.mm)}</b><span className="nt-tab">{r.n} o‘yin · {r.gf}:{r.ga}</span></span>}
+            <span className="mn">{monthShort(r.mm)}</span>
+            {hover === i && <span className="tip"><b>{monthName(r.mm)}</b><span className="nt-tab">{tr('{n} o‘yin', { n: r.n })} · {r.gf}:{r.ga}</span></span>}
           </div>
         ))}
       </div>
@@ -153,14 +154,14 @@ function PeopleBoard({ k, title, people, groups, unit }) {
     <section className="nt-card nt-pboard">
       <header className="nt-card-h"><div className="t"><span className="nt-kicker">{k}</span><h3>{title}</h3></div></header>
       {people.length === 0
-        ? <p className="nt-muted" style={{ padding: '0 22px 22px' }}>Ma’lumot yo‘q.</p>
+        ? <p className="nt-muted" style={{ padding: '0 22px 22px' }}>{tr('Ma’lumot yo‘q.')}</p>
         : <ol>
             {people.map((p, i) => (
               <li key={p.id} style={{ '--i': i, '--w': p.n / max }}>
                 <span className="rk nt-tab">{i + 1}</span>
                 <span className="mini">{initials(p.name)}</span>
                 <div className="id"><b title={p.name}>{p.name}</b><span>{gname(p.gid)}</span></div>
-                <span className="v nt-tab"><b>{p.n}</b> {unit}</span>
+                <span className="v nt-tab"><b>{p.n}</b>{(unit === 'goal' ? tr('{n} gol', { n: p.n }) : tr('{n} assist', { n: p.n })).slice(String(p.n).length)}</span>
                 <span className="meter" aria-hidden="true" />
               </li>
             ))}

@@ -8,74 +8,126 @@ import { SearchableSelect } from '@/shared/ui/controls';
 import { DateInput } from '@/shared/ui/date-picker';
 import { notify } from '@/shared/ui/dialogs';
 import { todayISO } from '@/shared/lib/format';
-import { Crest, Segmented, LiveDot } from './ui';
+import { avatarColor } from '@/shared/lib/avatar';
+import { Crest, Choice, LiveDot, BallGlyph, AssistGlyph, SubGlyph } from './ui';
+import { DEFAULT_DURATION, initials } from './lib';
+import { tr } from './i18n';
 
 const I = Icon;
 const digits = (v, max = 3) => String(v ?? '').replace(/\D/g, '').slice(0, max);
+const MAX_MINUTE = 130;
+const DURATION_PRESETS = [40, 50, 60, 70, 80, 90];
 
 /** hand-made number stepper (no native spinners) */
 function Stepper({ value, onChange, label }) {
   const n = Number(value) || 0;
   return (
     <div className="nt-stepper">
-      <button type="button" onClick={() => onChange(Math.max(0, n - 1))} aria-label={label + ': kamaytirish'}>−</button>
+      <button type="button" onClick={() => onChange(Math.max(0, n - 1))} aria-label={label + ': ' + tr('kamaytirish')}>−</button>
       <input inputMode="numeric" value={value} aria-label={label}
         onChange={(e) => onChange(digits(e.target.value, 2))} onBlur={() => onChange(Number(value) || 0)} />
-      <button type="button" onClick={() => onChange(n + 1)} aria-label={label + ': oshirish'}>+</button>
+      <button type="button" onClick={() => onChange(n + 1)} aria-label={label + ': ' + tr('oshirish')}>+</button>
     </div>
   );
 }
-function MinuteInput({ value, onChange }) {
+
+/** minute input, never above `max` (the match length) */
+function MinuteInput({ value, onChange, max }) {
   return (
     <div className="nt-minin">
-      <input className="input" inputMode="numeric" placeholder="daq" value={value} onChange={(e) => onChange(digits(e.target.value))} aria-label="Daqiqa" />
+      <input className="input" inputMode="numeric" placeholder={tr('daq')} value={value} aria-label={tr('Daqiqa')}
+        onChange={(e) => { const v = digits(e.target.value); onChange(v !== '' && Number(v) > max ? String(max) : v); }} />
       <span>’</span>
     </div>
   );
 }
 
-/* one team's lineup column with its own search box */
-function SostavCol({ list, label, showHeader, sostav, setPStatus }) {
+/** "O‘yin davomiyligi" / "Joriy daqiqa": − [ 60 ] + daqiqa, plus quick presets */
+function MinutesField({ value, onChange, presets }) {
+  const n = Number(value) || 0;
+  const commit = (v) => onChange(String(Math.max(1, Math.min(MAX_MINUTE, Number(v) || 0))));
+  return (
+    <div className="nt-dur">
+      <div className="nt-dur-step">
+        <button type="button" onClick={() => commit(n - 1)} aria-label={tr('kamaytirish')}>−</button>
+        <input inputMode="numeric" value={value} onChange={(e) => onChange(digits(e.target.value))} onBlur={() => commit(value)} aria-label={tr('Daqiqa')} />
+        <span className="u">{tr('daqiqa')}</span>
+        <button type="button" onClick={() => commit(n + 1)} aria-label={tr('oshirish')}>+</button>
+      </div>
+      {presets && (
+        <div className="nt-dur-presets" role="group" aria-label={tr('Tez tanlash')}>
+          {presets.map((p) => (
+            <button key={p} type="button" className={'nt-dur-p nt-tab' + (n === p ? ' on' : '')} aria-pressed={n === p} onClick={() => onChange(String(p))}>{p}’</button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* lineup status → the attendance page's colour classes (present / late / absent) */
+const PSTATES = [
+  { k: 'start', cls: 'present', label: () => tr('Asosiy'), Ic: I.CheckCircle },
+  { k: 'sub', cls: 'late', label: () => tr('Zaxira'), Ic: I.Hourglass },
+  { k: 'out', cls: 'absent', label: () => tr('O‘ynamadi'), Ic: I.Prohibit },
+];
+
+/* one team's lineup: counters + search + full 3-column card grid (no inner scroll) */
+function SostavBlock({ list, title, sostav, setPStatus }) {
   const [q, setQ] = React.useState('');
   const term = q.trim().toLowerCase();
   const filtered = term ? list.filter((r) => String(r.student_name || '').toLowerCase().includes(term)) : list;
   const counts = list.reduce((a, r) => { const s = sostav[r.student_id]; if (s) a[s] = (a[s] || 0) + 1; return a; }, {});
+  const cnt = (
+    <span className="nt-sost-cnt nt-tab">
+      <span className="c s"><i />{tr('{n} asosiy', { n: counts.start || 0 })}</span>
+      <span className="c z"><i />{tr('{n} zaxira', { n: counts.sub || 0 })}</span>
+      <span className="c x"><i />{tr('{n} o‘ynamadi', { n: counts.out || 0 })}</span>
+    </span>
+  );
   return (
-    <div className="nt-sost">
-      {showHeader && (
-        <div className="nt-sost-h">
-          <Crest name={label} ours size="sm" />
-          <b title={label}>{label}</b>
-          <span className="cnt"><em className="s">{counts.start || 0}</em> asosiy · <em className="z">{counts.sub || 0}</em> zaxira</span>
-        </div>
-      )}
-      {!showHeader && (
-        <div className="nt-sost-h plain">
-          <span className="cnt"><em className="s">{counts.start || 0}</em> asosiy · <em className="z">{counts.sub || 0}</em> zaxira · <em>{counts.out || 0}</em> o‘ynamadi</span>
-        </div>
-      )}
+    <div className={'nt-sost' + (title ? ' titled' : '')}>
+      {title
+        ? <div className="nt-sost-h">
+            <Crest name={title} ours size="md" />
+            <div className="t"><b title={title}>{title}</b><span>{tr('{n} o‘quvchi', { n: list.length })}</span></div>
+            {cnt}
+          </div>
+        : <div className="nt-sost-h plain">{cnt}</div>}
       {list.length > 6 && (
         <label className="nt-sost-search">
           <I.Search size={15} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="O‘yinchini qidirish…" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('O‘yinchini qidirish…')} />
         </label>
       )}
-      <div className="nt-sost-list nt-scroll">
+      <div className="nt-sost-grid">
         {filtered.map((r) => {
           const s = sostav[r.student_id];
+          const cur = PSTATES.find((x) => x.k === s);
+          const CurIc = cur ? cur.Ic : I.Dashed;
           return (
-            <div className={'nt-sost-row' + (s ? ' is-' + s : '')} key={r.student_id}>
-              <span className="nm" title={r.student_name}>{r.student_name}</span>
-              <div className="nt-s3" role="group" aria-label={r.student_name}>
-                <button type="button" className={s === 'start' ? 'on-s' : ''} onClick={() => setPStatus(r.student_id, 'start')}>Asosiy</button>
-                <button type="button" className={s === 'sub' ? 'on-z' : ''} onClick={() => setPStatus(r.student_id, 'sub')}>Zaxira</button>
-                <button type="button" className={s === 'out' ? 'on-x' : ''} onClick={() => setPStatus(r.student_id, 'out')}>O‘ynamadi</button>
+            <div className={'mark-card nt-pcard ' + (cur ? cur.cls : 'unmarked')} key={r.student_id}>
+              <div className="mark-head">
+                <div className="avatar" style={{ background: avatarColor(r.student_id), width: 36, height: 36, borderRadius: 'var(--radius-sm)' }}>{initials(r.student_name)}</div>
+                <div className="meta"><span className="name" title={r.student_name}>{r.student_name}</span></div>
+                <span className="mark-state"><CurIc size={14} weight={cur ? 'fill' : 'duotone'} /> {cur ? cur.label() : tr('Belgilanmagan')}</span>
+              </div>
+              <div className="att-toggle" role="radiogroup" aria-label={r.student_name}>
+                {PSTATES.map((b) => {
+                  const on = s === b.k;
+                  return (
+                    <button key={b.k} type="button" role="radio" aria-checked={on} className={b.cls + (on ? ' on' : '')}
+                      onClick={() => setPStatus(r.student_id, b.k)}>
+                      <b.Ic size={17} weight={on ? 'fill' : 'duotone'} /><span>{b.label()}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           );
         })}
-        {filtered.length === 0 && <div className="nt-muted" style={{ padding: 14 }}>Topilmadi</div>}
       </div>
+      {filtered.length === 0 && <div className="nt-muted" style={{ padding: '6px 2px' }}>{tr('Topilmadi')}</div>}
     </div>
   );
 }
@@ -92,6 +144,9 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, onCance
   const [status, setStatus] = React.useState(initial ? initial.status : 'finished');
   const [homeScore, setHomeScore] = React.useState(initial ? (initial.home_score ?? 0) : 0);
   const [awayScore, setAwayScore] = React.useState(initial ? (initial.away_score ?? 0) : 0);
+  // no duration field in the API: a finished match keeps its length in live_minute
+  const [duration, setDuration] = React.useState(String(initial && initial.status === 'finished' && initial.live_minute > 0 ? initial.live_minute : DEFAULT_DURATION));
+  const [liveMin, setLiveMin] = React.useState(String(initial && initial.status === 'live' ? (initial.live_minute ?? 0) : 0));
   const [sostav, setSostav] = React.useState(() => {
     const o = {}; if (initial) initial.participations.forEach((p) => { o[p.student_id] = p.status; }); return o;
   });
@@ -109,49 +164,56 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, onCance
   const groupOptions = groups.map((g) => ({ value: String(g.id), label: g.name }));
   const oppOptions = groups.filter((g) => g.id !== groupId).map((g) => ({ value: String(g.id), label: g.name }));
 
+  // goal / sub minutes can't go past the end of the match
+  const maxMin = status === 'finished' ? Math.max(1, Math.min(MAX_MINUTE, Number(duration) || DEFAULT_DURATION)) : MAX_MINUTE;
+  const over = (v) => v !== '' && v != null && Number(v) > maxMin;
+  const clampMin = (v) => (v === '' || v == null ? null : Math.min(maxMin, Number(v)));
+
   function setPStatus(sid, stt) { setSostav((prev) => ({ ...prev, [sid]: prev[sid] === stt ? undefined : stt })); }
 
   async function save() {
-    if (!groupId) { notify.error('Guruhni tanlang'); return; }
-    if (type === 'ext' && !opponent.trim()) { notify.error('Raqib nomini kiriting'); return; }
-    if (type === 'int' && !opponentGroupId) { notify.error('Ikkinchi guruhni tanlang'); return; }
+    if (!groupId) { notify.error(tr('Guruhni tanlang')); return; }
+    if (type === 'ext' && !opponent.trim()) { notify.error(tr('Raqib nomini kiriting')); return; }
+    if (type === 'int' && !opponentGroupId) { notify.error(tr('Ikkinchi guruhni tanlang')); return; }
     const payload = {
       season_year: seasonYear,
       match_date: date || null,
       tour_label: tour.trim() || null,
       status,
-      live_minute: status === 'live' ? (initial?.live_minute ?? 0) : null,
+      // live → current minute; finished → match length (no duration field in the API)
+      live_minute: status === 'live' ? Math.min(MAX_MINUTE, Number(liveMin) || 0) : status === 'finished' ? maxMin : null,
       home_score: Number(homeScore) || 0,
       away_score: Number(awayScore) || 0,
       opponent: type === 'ext' ? opponent.trim() : null,
       opponent_group_id: type === 'int' ? Number(opponentGroupId) : null,
       participations: Object.entries(sostav).filter(([, s]) => s).map(([sid, s]) => ({ student_id: Number(sid), status: s })),
-      goals: goals.filter((g) => g.student_id).map((g) => ({ student_id: Number(g.student_id), minute: g.minute === '' || g.minute == null ? null : Number(g.minute), assist_student_id: g.assist_student_id ? Number(g.assist_student_id) : null })),
-      subs: subs.filter((s) => s.out_student_id && s.in_student_id).map((s) => ({ out_student_id: Number(s.out_student_id), in_student_id: Number(s.in_student_id), minute: s.minute === '' || s.minute == null ? null : Number(s.minute) })),
+      goals: goals.filter((g) => g.student_id).map((g) => ({ student_id: Number(g.student_id), minute: clampMin(g.minute), assist_student_id: g.assist_student_id ? Number(g.assist_student_id) : null })),
+      subs: subs.filter((s) => s.out_student_id && s.in_student_id).map((s) => ({ out_student_id: Number(s.out_student_id), in_student_id: Number(s.in_student_id), minute: clampMin(s.minute) })),
     };
     setSaving(true);
     try {
       if (editing) await apiUpdatePerformanceMatch(initial.id, payload);
       else await apiCreatePerformanceMatch(groupId, payload);
-      notify.success(editing ? 'O‘yin yangilandi' : 'O‘yin qo‘shildi');
+      notify.success(editing ? tr('O‘yin yangilandi') : tr('O‘yin qo‘shildi'));
       onDone();
-    } catch (e) { notify.error(e.message || 'Saqlashda xatolik'); }
+    } catch (e) { notify.error(e.message || tr('Saqlashda xatolik')); }
     finally { setSaving(false); }
   }
 
-  const groupName = (groups.find((g) => g.id === groupId) || {}).name || 'Biz';
-  const awayLabel = type === 'int' ? ((groups.find((g) => g.id === opponentGroupId) || {}).name || 'Ikkinchi guruh') : (opponent || 'Raqib');
+  const groupName = (groups.find((g) => g.id === groupId) || {}).name || tr('Biz');
+  const awayLabel = type === 'int' ? ((groups.find((g) => g.id === opponentGroupId) || {}).name || tr('Ikkinchi guruh')) : (opponent || tr('Raqib'));
+  const overHint = tr('Maksimum {n}’ — o‘yin davomiyligi', { n: maxMin });
 
   return (
     <div className="nt-formpage">
       <div className="nt-subhead">
-        <button className="nt-back" onClick={onCancel}><I.ChevronLeft size={16} /> Orqaga</button>
+        <button className="nt-back" onClick={onCancel}><I.ChevronLeft size={16} /> {tr('Orqaga')}</button>
       </div>
 
       <header className="nt-fhead">
-        <span className="nt-kicker">{editing ? 'Tahrirlash' : 'Yangi o‘yin'} · {seasonYear}-mavsum</span>
-        <h1 className="nt-h1 sm">{editing ? 'O‘yinni tahrirlash' : 'Yangi o‘yin qo‘shish'}</h1>
-        <p className="nt-muted">Hisob, tarkib, gollar va almashtirishlarni kiriting.</p>
+        <span className="nt-kicker">{editing ? tr('Tahrirlash') : tr('Yangi o‘yin')} · {tr('{y}-mavsum', { y: seasonYear })}</span>
+        <h1 className="nt-h1 sm">{editing ? tr('O‘yinni tahrirlash') : tr('Yangi o‘yin qo‘shish')}</h1>
+        <p className="nt-muted">{tr('Hisob, tarkib, gollar va almashtirishlarni kiriting.')}</p>
       </header>
 
       <section className="nt-card nt-fscore">
@@ -165,97 +227,123 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, onCance
       </section>
 
       <section className="nt-card nt-fsec">
-        <header className="nt-card-h"><div className="t"><span className="nt-kicker">1</span><h3>O‘yin ma’lumotlari</h3></div></header>
+        <header className="nt-card-h"><div className="t"><span className="nt-kicker">1</span><h3>{tr('O‘yin ma’lumotlari')}</h3></div></header>
         <div className="nt-fgrid two">
           <div className="nt-field">
-            <label>O‘yin turi</label>
-            <Segmented value={type} onChange={setType} className="full" options={[
-              { value: 'ext', label: 'Tashqi raqib' },
-              { value: 'int', label: 'Ichki (guruhlararo)' },
+            <label>{tr('O‘yin turi')}</label>
+            <Choice value={type} onChange={setType} ariaLabel={tr('O‘yin turi')} options={[
+              { value: 'ext', label: tr('Tashqi raqib'), icon: <I.Flag size={16} /> },
+              { value: 'int', label: tr('Ichki (guruhlararo)'), icon: <I.Users size={16} /> },
             ]} />
           </div>
           <div className="nt-field">
-            <label>Holat</label>
-            <Segmented value={status} onChange={setStatus} className={'full st-' + status} options={[
-              { value: 'scheduled', label: 'Rejada', icon: <I.Clock size={14} /> },
-              { value: 'live', label: 'Jonli', icon: <LiveDot /> },
-              { value: 'finished', label: 'Tugadi', icon: <I.Check size={14} /> },
+            <label>{tr('Holat')}</label>
+            <Choice value={status} onChange={setStatus} ariaLabel={tr('Holat')} options={[
+              { value: 'scheduled', label: tr('Rejada'), icon: <I.Clock size={16} /> },
+              { value: 'live', label: tr('Jonli'), icon: <LiveDot />, tone: 'live' },
+              { value: 'finished', label: tr('Tugadi'), icon: <I.Flag size={16} />, tone: 'fin' },
             ]} />
           </div>
         </div>
         <div className="nt-fgrid four">
           <div className="nt-field">
-            <label>Guruh (biz)</label>
+            <label>{tr('Guruh (biz)')}</label>
             <SearchableSelect value={String(groupId || '')} onChange={(v) => { setGroupId(Number(v)); if (!editing) { setSostav({}); setGoals([]); setSubs([]); } }} options={groupOptions} />
           </div>
           <div className="nt-field">
-            <label>{type === 'ext' ? 'Raqib jamoa' : 'Ikkinchi guruh'}</label>
+            <label>{type === 'ext' ? tr('Raqib jamoa') : tr('Ikkinchi guruh')}</label>
             {type === 'ext'
-              ? <input type="text" className="input" value={opponent} onChange={(e) => setOpponent(e.target.value)} placeholder="Raqib jamoa nomi" />
-              : <SearchableSelect value={String(opponentGroupId || '')} onChange={(v) => setOpponentGroupId(Number(v))} options={oppOptions} placeholder="Tanlang" />}
+              ? <input type="text" className="input" value={opponent} onChange={(e) => setOpponent(e.target.value)} placeholder={tr('Raqib jamoa nomi')} />
+              : <SearchableSelect value={String(opponentGroupId || '')} onChange={(v) => setOpponentGroupId(Number(v))} options={oppOptions} placeholder={tr('Tanlang')} />}
           </div>
           <div className="nt-field">
-            <label>Sana</label>
+            <label>{tr('Sana')}</label>
             <DateInput value={date} onChange={setDate} />
           </div>
           <div className="nt-field">
-            <label>Tur / bosqich</label>
-            <input type="text" className="input" value={tour} onChange={(e) => setTour(e.target.value)} placeholder="Tur raqami yoki bosqich" />
+            <label>{tr('Tur / bosqich')}</label>
+            <input type="text" className="input" value={tour} onChange={(e) => setTour(e.target.value)} placeholder={tr('Tur raqami yoki bosqich')} />
           </div>
         </div>
+        {status !== 'scheduled' && (
+          <div className="nt-fgrid one">
+            <div className="nt-field">
+              <label>{status === 'finished' ? tr('O‘yin davomiyligi (daqiqa)') : tr('Joriy daqiqa')}</label>
+              {status === 'finished'
+                ? <MinutesField value={duration} onChange={setDuration} presets={DURATION_PRESETS} />
+                : <MinutesField value={liveMin} onChange={setLiveMin} />}
+              <p className="nt-field-hint">{status === 'finished' ? tr('Xronologiya shu uzunlikda chiziladi; gol va almashtirish daqiqasi undan oshmaydi.') : tr('Jonli o‘yinda hozirgi daqiqa.')}</p>
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="nt-card nt-fsec">
-        <header className="nt-card-h"><div className="t"><span className="nt-kicker">2</span><h3>Tarkib</h3></div><span className="nt-card-note">Har bir o‘yinchi uchun holatni belgilang</span></header>
-        {rosterA.isLoading ? <div className="nt-muted">Yuklanmoqda…</div>
-          : allPlayers.length === 0 ? <div className="nt-muted">Bu guruhda o‘quvchi topilmadi.</div>
+        <header className="nt-card-h"><div className="t"><span className="nt-kicker">2</span><h3>{tr('Tarkib')}</h3></div><span className="nt-card-note">{tr('Har bir o‘yinchi uchun holatni belgilang')}</span></header>
+        {rosterA.isLoading ? <div className="nt-muted">{tr('Yuklanmoqda…')}</div>
+          : allPlayers.length === 0 && type !== 'int' ? <div className="nt-muted">{tr('Bu guruhda o‘quvchi topilmadi.')}</div>
           : type === 'int'
-            ? <div className="nt-sost-cols">
-                <SostavCol list={rosterAList} label={groupName} showHeader sostav={sostav} setPStatus={setPStatus} />
-                <SostavCol list={rosterBList} label={awayLabel} showHeader sostav={sostav} setPStatus={setPStatus} />
+            ? <div className="nt-sost-blocks">
+                <SostavBlock list={rosterAList} title={groupName} sostav={sostav} setPStatus={setPStatus} />
+                {opponentGroupId
+                  ? (rosterB.isLoading ? <div className="nt-muted">{tr('Yuklanmoqda…')}</div>
+                    : <SostavBlock list={rosterBList} title={awayLabel} sostav={sostav} setPStatus={setPStatus} />)
+                  : <div className="nt-sost-pick"><I.Users size={18} /> {tr('Ikkinchi guruhni tanlang — uning tarkibi shu yerda chiqadi.')}</div>}
               </div>
-            : <SostavCol list={rosterAList} label={groupName} showHeader={false} sostav={sostav} setPStatus={setPStatus} />}
+            : <div className="nt-sost-blocks"><SostavBlock list={rosterAList} title={null} sostav={sostav} setPStatus={setPStatus} /></div>}
       </section>
 
       <div className="nt-fsplit">
-        <section className="nt-card nt-fsec">
-          <header className="nt-card-h"><div className="t"><span className="nt-kicker">3</span><h3>Gollar</h3></div><span className="nt-tally nt-tab">{goals.length}</span></header>
+        <section className="nt-card nt-fsec nt-evcard goal">
+          <header className="nt-card-h">
+            <div className="nt-evhead"><span className="nt-evico goal" aria-hidden="true"><BallGlyph size={20} /></span>
+              <div className="t"><span className="nt-kicker">3</span><h3>{tr('Gollar')}</h3></div></div>
+            <span className="nt-tally nt-tab">{goals.length}</span>
+          </header>
           <div className="nt-evrows">
+            {goals.length === 0 && <div className="nt-evempty"><BallGlyph size={18} /> {tr('Hali gol kiritilmagan')}</div>}
             {goals.map((g, i) => (
-              <div className="nt-evrow" key={i}>
-                <span className="ix">{i + 1}</span>
-                <div className="sel"><SearchableSelect value={String(g.student_id || '')} onChange={(v) => setGoals((p) => p.map((x, j) => j === i ? { ...x, student_id: v } : x))} options={playerOptions} placeholder="Gol urgan" /></div>
-                <div className="sel"><SearchableSelect value={String(g.assist_student_id || '')} onChange={(v) => setGoals((p) => p.map((x, j) => j === i ? { ...x, assist_student_id: v } : x))} options={[{ value: '', label: 'Assist yo‘q' }, ...playerOptions]} placeholder="Assist" /></div>
-                <MinuteInput value={g.minute} onChange={(v) => setGoals((p) => p.map((x, j) => j === i ? { ...x, minute: v } : x))} />
-                <button className="rm" onClick={() => setGoals((p) => p.filter((_, j) => j !== i))} aria-label="O‘chirish"><I.X size={16} /></button>
+              <div className={'nt-evrow goal' + (over(g.minute) ? ' over' : '')} key={i}>
+                <span className="ix" aria-hidden="true"><BallGlyph size={15} /><em className="nt-tab">{i + 1}</em></span>
+                <div className="f"><label>{tr('Gol urgan')}</label><SearchableSelect value={String(g.student_id || '')} onChange={(v) => setGoals((p) => p.map((x, j) => j === i ? { ...x, student_id: v } : x))} options={playerOptions} placeholder={tr('O‘yinchini tanlang')} /></div>
+                <div className="f"><label><AssistGlyph size={12} /> {tr('Assist')}</label><SearchableSelect value={String(g.assist_student_id || '')} onChange={(v) => setGoals((p) => p.map((x, j) => j === i ? { ...x, assist_student_id: v } : x))} options={[{ value: '', label: tr('Assist yo‘q') }, ...playerOptions.filter((o) => o.value !== String(g.student_id))]} placeholder={tr('Ixtiyoriy')} /></div>
+                <div className="f mi" title={over(g.minute) ? overHint : undefined}><label>{tr('Daqiqa')}</label><MinuteInput max={maxMin} value={g.minute} onChange={(v) => setGoals((p) => p.map((x, j) => j === i ? { ...x, minute: v } : x))} /></div>
+                <button type="button" className="rm" onClick={() => setGoals((p) => p.filter((_, j) => j !== i))} aria-label={tr('O‘chirish')} title={tr('O‘chirish')}><I.X size={16} /></button>
               </div>
             ))}
           </div>
-          <button className="nt-addrow" onClick={() => setGoals((p) => [...p, { student_id: '', minute: '', assist_student_id: '' }])}><I.Plus size={16} /> Gol qo‘shish</button>
+          <button type="button" className="nt-addrow goal" onClick={() => setGoals((p) => [...p, { student_id: '', minute: '', assist_student_id: '' }])}><I.Plus size={16} /> {tr('Gol qo‘shish')}</button>
         </section>
 
-        <section className="nt-card nt-fsec">
-          <header className="nt-card-h"><div className="t"><span className="nt-kicker">4</span><h3>Almashtirishlar</h3></div><span className="nt-tally nt-tab">{subs.length}</span></header>
+        <section className="nt-card nt-fsec nt-evcard sub">
+          <header className="nt-card-h">
+            <div className="nt-evhead"><span className="nt-evico sub" aria-hidden="true"><SubGlyph size={20} /></span>
+              <div className="t"><span className="nt-kicker">4</span><h3>{tr('Almashtirishlar')}</h3></div></div>
+            <span className="nt-tally nt-tab">{subs.length}</span>
+          </header>
           <div className="nt-evrows">
+            {subs.length === 0 && <div className="nt-evempty"><SubGlyph size={18} /> {tr('Hali almashtirish kiritilmagan')}</div>}
             {subs.map((s, i) => (
-              <div className="nt-evrow" key={i}>
-                <span className="ix">{i + 1}</span>
-                <div className="sel"><SearchableSelect value={String(s.out_student_id || '')} onChange={(v) => setSubs((p) => p.map((x, j) => j === i ? { ...x, out_student_id: v } : x))} options={playerOptions} placeholder="↓ Chiqdi" /></div>
-                <div className="sel"><SearchableSelect value={String(s.in_student_id || '')} onChange={(v) => setSubs((p) => p.map((x, j) => j === i ? { ...x, in_student_id: v } : x))} options={playerOptions} placeholder="↑ Kirdi" /></div>
-                <MinuteInput value={s.minute} onChange={(v) => setSubs((p) => p.map((x, j) => j === i ? { ...x, minute: v } : x))} />
-                <button className="rm" onClick={() => setSubs((p) => p.filter((_, j) => j !== i))} aria-label="O‘chirish"><I.X size={16} /></button>
+              <div className={'nt-evrow sub' + (over(s.minute) ? ' over' : '')} key={i}>
+                <span className="ix" aria-hidden="true"><SubGlyph size={15} /><em className="nt-tab">{i + 1}</em></span>
+                <div className="f out"><label><I.ArrowRight size={12} weight="bold" style={{ transform: 'rotate(90deg)' }} /> {tr('Chiqdi')}</label><SearchableSelect value={String(s.out_student_id || '')} onChange={(v) => setSubs((p) => p.map((x, j) => j === i ? { ...x, out_student_id: v } : x))} options={playerOptions.filter((o) => o.value !== String(s.in_student_id))} placeholder={tr('O‘yinchini tanlang')} /></div>
+                <div className="f in"><label><I.ArrowRight size={12} weight="bold" style={{ transform: 'rotate(-90deg)' }} /> {tr('Kirdi')}</label><SearchableSelect value={String(s.in_student_id || '')} onChange={(v) => setSubs((p) => p.map((x, j) => j === i ? { ...x, in_student_id: v } : x))} options={playerOptions.filter((o) => o.value !== String(s.out_student_id))} placeholder={tr('O‘yinchini tanlang')} /></div>
+                <div className="f mi" title={over(s.minute) ? overHint : undefined}><label>{tr('Daqiqa')}</label><MinuteInput max={maxMin} value={s.minute} onChange={(v) => setSubs((p) => p.map((x, j) => j === i ? { ...x, minute: v } : x))} /></div>
+                <button type="button" className="rm" onClick={() => setSubs((p) => p.filter((_, j) => j !== i))} aria-label={tr('O‘chirish')} title={tr('O‘chirish')}><I.X size={16} /></button>
               </div>
             ))}
           </div>
-          <button className="nt-addrow" onClick={() => setSubs((p) => [...p, { out_student_id: '', in_student_id: '', minute: '' }])}><I.Plus size={16} /> Almashtirish qo‘shish</button>
+          <button type="button" className="nt-addrow sub" onClick={() => setSubs((p) => [...p, { out_student_id: '', in_student_id: '', minute: '' }])}><I.Plus size={16} /> {tr('Almashtirish qo‘shish')}</button>
         </section>
       </div>
 
+      {/* sits at the very end of the form — never floats over the cards */}
       <div className="nt-fbar">
-        <span className="sum"><Crest name={groupName} ours size="xs" /><b className="nt-tab">{Number(homeScore) || 0} : {Number(awayScore) || 0}</b><Crest name={awayLabel} ours={type === 'int'} size="xs" /></span>
+        <span className="sum"><Crest name={groupName} ours size="xs" /><b className="nt-tab">{Number(homeScore) || 0} : {Number(awayScore) || 0}</b><Crest name={awayLabel} ours={type === 'int'} size="xs" />
+          {status === 'finished' && <span className="dur nt-tab"><I.Timer size={14} /> {maxMin}’</span>}</span>
         <span className="sp" />
-        <button className="btn ghost" onClick={onCancel} disabled={saving}>Bekor</button>
-        <button className="btn primary" onClick={save} disabled={saving}>{saving ? 'Saqlanmoqda…' : (editing ? 'Saqlash' : 'Qo‘shish')}</button>
+        <button className="btn ghost" onClick={onCancel} disabled={saving}>{tr('Bekor')}</button>
+        <button className="btn primary" onClick={save} disabled={saving}>{saving ? tr('Saqlanmoqda…') : (editing ? tr('Saqlash') : tr('Qo‘shish'))}</button>
       </div>
     </div>
   );

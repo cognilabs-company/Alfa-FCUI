@@ -2,7 +2,9 @@
 /* Small presentational pieces shared by every "Natijalar" view. */
 import React from 'react';
 import { CountUp } from '@/shared/ui/count-up';
+import { Icon } from '@/shared/ui/icons';
 import { crestCode, outLetter, outWord, reducedMotion } from './lib';
+import { tr } from './i18n';
 
 /* ---------------- crest code: a quiet typographic badge ---------------- */
 export function Crest({ name, ours = false, size = 'md', className = '' }) {
@@ -71,6 +73,37 @@ export function Segmented({ value, onChange, options, variant = 'pill', classNam
   );
 }
 
+/* ---------------- choice: separate bordered pill buttons (form toggles) ----------------
+   Each option is its own button with a radio mark, so it is obvious they are separate
+   choices; the picked one gets a filled mark, a tinted fill and a strong border. */
+export function Choice({ value, onChange, options, ariaLabel, className = '' }) {
+  const ref = React.useRef(null);
+  function onKey(e) {
+    const i = options.findIndex((o) => String(o.value) === String(value));
+    const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const n = options[(i + d + options.length) % options.length];
+    onChange(n.value);
+    requestAnimationFrame(() => ref.current?.querySelector(`[data-v="${n.value}"]`)?.focus());
+  }
+  return (
+    <div className={'nt-choice' + (className ? ' ' + className : '')} role="radiogroup" aria-label={ariaLabel} ref={ref} onKeyDown={onKey}>
+      {options.map((o) => {
+        const on = String(o.value) === String(value);
+        return (
+          <button key={o.value} type="button" role="radio" aria-checked={on} data-v={o.value} tabIndex={on ? 0 : -1}
+            className={'nt-choice-b' + (on ? ' on' : '') + (o.tone ? ' t-' + o.tone : '')} onClick={() => onChange(o.value)}>
+            <span className="mk" aria-hidden="true">{on && <Icon.Check size={11} weight="bold" />}</span>
+            {o.icon && <span className="ic" aria-hidden="true">{o.icon}</span>}
+            <span className="lb">{o.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /* ---------------- thin ring gauge ---------------- */
 export function Ring({ pct, size = 96, stroke = 4, tone = 'hot', children }) {
   const r = (size - stroke) / 2;
@@ -127,10 +160,10 @@ export function LiveDot() { return <span className="nt-livedot" aria-hidden="tru
 /** "Rejada / Tugadi / Jonli 63’" status label */
 export function StatusChip({ m, compact = false }) {
   if (m.status === 'live') {
-    return <span className="nt-chip live"><LiveDot />Jonli{m.live_minute != null ? <b className="nt-tab">{m.live_minute}’</b> : null}</span>;
+    return <span className="nt-chip live"><LiveDot />{tr('Jonli')}{m.live_minute != null ? <b className="nt-tab">{m.live_minute}’</b> : null}</span>;
   }
-  if (m.status === 'scheduled') return <span className="nt-chip sched">Rejada</span>;
-  return compact ? null : <span className="nt-chip fin">Tugadi</span>;
+  if (m.status === 'scheduled') return <span className="nt-chip sched">{tr('Rejada')}</span>;
+  return compact ? null : <span className="nt-chip fin">{tr('Tugadi')}</span>;
 }
 
 /** section header used across views */

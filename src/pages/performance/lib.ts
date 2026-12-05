@@ -1,9 +1,10 @@
 // @ts-nocheck
 /* Pure helpers for the "Natijalar" page: dates, crest codes, outcomes, aggregates. */
 
-export const MONTHS_UZ = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
-export const MONTHS_SHORT = ['Yan', 'Fev', 'Mar', 'Apr', 'May', 'Iyn', 'Iyl', 'Avg', 'Sen', 'Okt', 'Noy', 'Dek'];
-export const monthName = (m) => MONTHS_UZ[m - 1] || '';
+import { tr, monthWord, monthInDate, monthShortWord, weekdayWord } from './i18n';
+
+export const monthName = (m) => monthWord(m);
+export const monthShort = (m) => monthShortWord(m);
 
 /** 'YYYY-MM-DD…' → {y, m, d} without timezone surprises. */
 export function parseISO(iso) {
@@ -12,38 +13,70 @@ export function parseISO(iso) {
   if (!mt) return null;
   return { y: Number(mt[1]), m: Number(mt[2]), d: Number(mt[3]) };
 }
-/** "4 Dekabr 2026" */
+/** "4 Dekabr 2026" / "4 декабря 2026" */
 export function fmtLong(iso) {
   const p = parseISO(iso);
-  return p ? `${p.d} ${MONTHS_UZ[p.m - 1]} ${p.y}` : '';
+  return p ? `${p.d} ${monthInDate(p.m)} ${p.y}` : '';
 }
 /** "4 Dekabr" */
 export function fmtDay(iso) {
   const p = parseISO(iso);
-  return p ? `${p.d} ${MONTHS_UZ[p.m - 1]}` : '';
+  return p ? `${p.d} ${monthInDate(p.m)}` : '';
 }
 /** "4 Dek" — only where space is tight */
 export function fmtShort(iso) {
   const p = parseISO(iso);
-  return p ? `${p.d} ${MONTHS_SHORT[p.m - 1]}` : '';
+  return p ? `${p.d} ${monthShortWord(p.m)}` : '';
 }
-const WEEKDAYS = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'];
 /** "Shanba" — computed in UTC so the calendar day never shifts */
 export function weekday(iso) {
   const p = parseISO(iso);
-  return p ? WEEKDAYS[new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay()] : '';
+  return p ? weekdayWord(new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay()) : '';
 }
 export const matchMonth = (m) => (parseISO(m.match_date)?.m ?? null);
 
 export const outcome = (h, a) => (h == null || a == null ? null : h > a ? 'W' : h < a ? 'L' : 'D');
-export const outWord = (o) => (o === 'W' ? 'G‘alaba' : o === 'L' ? 'Mag‘lubiyat' : o === 'D' ? 'Durang' : '');
-export const outLetter = (o) => (o === 'W' ? 'G' : o === 'D' ? 'D' : o === 'L' ? 'M' : '·');
+export const outWord = (o) => (o === 'W' ? tr('G‘alaba') : o === 'L' ? tr('Mag‘lubiyat') : o === 'D' ? tr('Durang') : '');
+export const outLetter = (o) => (o === 'W' ? tr('G') : o === 'D' ? tr('D') : o === 'L' ? tr('M') : '·');
 
-export const STATUS_META = {
-  live: { cls: 'live', label: 'Jonli' },
-  scheduled: { cls: 'sched', label: 'Rejada' },
-  finished: { cls: 'fin', label: 'Tugadi' },
-};
+/**
+ * How long the match lasted. The API has no duration field, so a finished match keeps
+ * its length in live_minute (the form and "O‘yinni yakunlash" write it there).
+ * A live match keeps its current minute there instead, so only a finished match counts.
+ * Fallback 90 when nothing was stored.
+ */
+export const DEFAULT_DURATION = 90;
+export function matchDuration(m) {
+  return m.status === 'finished' && m.live_minute != null && m.live_minute > 0 ? m.live_minute : DEFAULT_DURATION;
+}
+/** Timeline axis length: the duration, stretched only if an event/live minute lies past it. */
+export function timelineSpan(m) {
+  const mins = [...m.goals.map((g) => g.minute), ...m.subs.map((s) => s.minute)].filter((v) => v != null);
+  if (m.status === 'live' && m.live_minute != null) mins.push(m.live_minute);
+  return Math.max(matchDuration(m), ...mins);
+}
+
+/* ---------------- period / group filter (the API has no such params → client side) ---------------- */
+export const isoOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** {from, to} ISO bounds for a period; null = no bound */
+export function periodBounds(period) {
+  const k = period?.kind || 'all';
+  const n = new Date();
+  const monthOf = (y, m0) => ({ from: isoOf(new Date(y, m0, 1)), to: isoOf(new Date(y, m0 + 1, 0)) });
+  if (k === 'this_month') return monthOf(n.getFullYear(), n.getMonth());
+  if (k === 'last_month') return monthOf(n.getFullYear(), n.getMonth() - 1);
+  if (k === 'month') return monthOf(period.year, period.month - 1);
+  if (k === 'range') return { from: period.from || null, to: period.to || null };
+  return { from: null, to: null };
+}
+export function inPeriod(m, period) {
+  const { from, to } = periodBounds(period);
+  if (!from && !to) return true;
+  const d = String(m.match_date || '').slice(0, 10);
+  if (!d) return false;
+  return (!from || d >= from) && (!to || d <= to);
+}
+export const inGroup = (m, gid) => !gid || m.home_group_id === gid || m.away_group_id === gid;
 
 // Does this match have any real result data (vs an empty legacy grid column)?
 export const hasData = (m) => m.home_score != null || m.away_score != null || m.goals.length > 0 || m.participations.length > 0 || m.status === 'live';

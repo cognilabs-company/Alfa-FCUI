@@ -2,12 +2,12 @@
 /* Jadval — editorial fixture list: season form line, live strip, month groups. */
 import React from 'react';
 import { Icon } from '@/shared/ui/icons';
-import { SearchableSelect } from '@/shared/ui/controls';
 import {
-  monthName, matchMonth, outcome, outWord, outLetter, fmtLong, parseISO, MONTHS_SHORT, weekday,
-  displaySides, scorersOf, scorerPreview, reducedMotion,
+  monthName, monthShort, matchMonth, outcome, outWord, outLetter, fmtLong, parseISO, weekday,
+  displaySides, scorersOf, scorerPreview, reducedMotion, timelineSpan,
 } from './lib';
 import { Nb, Crest, StatusChip, LiveDot, ResultMark } from './ui';
+import { tr } from './i18n';
 
 const I = Icon;
 
@@ -22,60 +22,42 @@ function resultFor(m, gid) {
   return outcome(d.hScore, d.aScore);
 }
 
-export function JadvalView({ matches, groups, groupOptions, jadvalGroup, setJadvalGroup, monthFilter, setMonthFilter, seasonYear, loading, error, onOpen, onAdd }) {
-  const gid = jadvalGroup === 'all' ? null : Number(jadvalGroup);
-  const scoped = React.useMemo(() => (gid ? matches.filter((m) => m.home_group_id === gid || m.away_group_id === gid) : matches), [matches, gid]);
-  const monthsAvailable = React.useMemo(() => {
-    const s = new Set(); scoped.forEach((m) => { const mm = matchMonth(m); if (mm) s.add(mm); });
-    return [...s].sort((a, b) => b - a);
-  }, [scoped]);
-  const list = React.useMemo(() => {
-    const l = monthFilter === 'all' ? scoped : scoped.filter((m) => matchMonth(m) === Number(monthFilter));
-    return [...l].sort(byDateDesc);
-  }, [scoped, monthFilter]);
-
+export function JadvalView({ matches, gid, seasonYear, filtered, loading, error, onOpen, onAdd }) {
+  const list = React.useMemo(() => [...matches].sort(byDateDesc), [matches]);
   const liveList = list.filter((m) => m.status === 'live');
   const rest = list.filter((m) => m.status !== 'live');
-  const monthOptions = [{ value: 'all', label: 'Butun mavsum' }, ...monthsAvailable.map((m) => ({ value: String(m), label: `${monthName(m)} ${seasonYear}` }))];
 
   // form line → scroll to a fixture and mark it briefly
   const [flash, setFlash] = React.useState(null);
   function jumpTo(id) {
-    const go = () => {
-      const el = document.getElementById('nt-m-' + id);
-      if (!el) return;
-      el.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
-      setFlash(id);
-      window.setTimeout(() => setFlash((f) => (f === id ? null : f)), 1800);
-    };
-    if (monthFilter !== 'all' && !list.some((m) => m.id === id)) { setMonthFilter('all'); requestAnimationFrame(() => requestAnimationFrame(go)); }
-    else go();
+    const el = document.getElementById('nt-m-' + id);
+    if (!el) return;
+    el.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
+    setFlash(id);
+    window.setTimeout(() => setFlash((f) => (f === id ? null : f)), 1800);
   }
 
   return (
     <>
-      <div className="nt-filters">
-        <SearchableSelect value={jadvalGroup} onChange={(v) => { setJadvalGroup(v); setMonthFilter('all'); }}
-          options={[{ value: 'all', label: 'Barcha guruhlar' }, ...groupOptions]} style={{ minWidth: 200 }} />
-        <SearchableSelect value={monthFilter} onChange={setMonthFilter} options={monthOptions} style={{ minWidth: 170 }} />
-      </div>
-
       {loading && <div className="nt-skel-list">{[0, 1, 2, 3].map((i) => <div className="nt-skel" key={i} />)}</div>}
-      {error && <div className="alert danger" style={{ marginTop: 12 }}>Natijalarni yuklashda xatolik.</div>}
+      {error && <div className="alert danger" style={{ marginTop: 12 }}>{tr('Natijalarni yuklashda xatolik.')}</div>}
       {!loading && !error && (list.length === 0
         ? <div className="nt-empty">
-            <div className="t">O‘yin topilmadi</div>
-            <div className="s">Bu tanlov bo‘yicha hali o‘yin kiritilmagan.</div>
-            <button className="btn primary" onClick={onAdd}><I.Plus size={16} weight="bold" /> O‘yin qo‘shish</button>
+            <div className="t">{tr('O‘yin topilmadi')}</div>
+            <div className="s">{filtered ? tr('Tanlangan davr va guruh bo‘yicha o‘yin yo‘q.') : tr('Bu mavsumda hali o‘yin kiritilmagan.')}</div>
+            <button className="btn primary" onClick={onAdd}><I.Plus size={16} weight="bold" /> {tr('O‘yin qo‘shish')}</button>
           </div>
         : <>
-            <FormLine matches={scoped} gid={gid} onJump={jumpTo} />
+            <FormLine matches={list} gid={gid} onJump={jumpTo} />
             {liveList.map((m) => <LiveStrip key={m.id} m={m} gid={gid} onOpen={onOpen} />)}
             <MonthSections list={rest} gid={gid} onOpen={onOpen} seasonYear={seasonYear} flash={flash} />
           </>)}
     </>
   );
 }
+
+/** "<b>5</b> побед" — number in bold, word agreeing with it (tr plural) */
+const Num = ({ n, k }) => <><b>{n}</b>{tr(k, { n }).slice(String(n).length)}</>;
 
 /* ---------------- season form line: W/D/L + goal-difference bars ---------------- */
 function FormLine({ matches, gid, onJump }) {
@@ -100,10 +82,10 @@ function FormLine({ matches, gid, onJump }) {
     <section className="nt-formline nt-card">
       <div className="nt-formline-h">
         <div>
-          <span className="nt-kicker">Mavsum shakli</span>
-          <div className="sum nt-tab"><b>{w}</b> g‘alaba <i>·</i> <b>{dr}</b> durang <i>·</i> <b>{l}</b> mag‘lubiyat <i>·</i> gollar farqi <b>{gf - ga > 0 ? '+' : ''}{gf - ga}</b>{ni > 0 && <> <i>·</i> ichki o‘yinlarsiz</>}</div>
+          <span className="nt-kicker">{tr('Mavsum shakli')}</span>
+          <div className="sum nt-tab"><Num n={w} k="{n} g‘alaba" /> <i>·</i> <Num n={dr} k="{n} durang" /> <i>·</i> <Num n={l} k="{n} mag‘lubiyat" /> <i>·</i> {tr('gollar farqi')} <b>{gf - ga > 0 ? '+' : ''}{gf - ga}</b>{ni > 0 && <> <i>·</i> {tr('ichki o‘yinlarsiz')}</>}</div>
         </div>
-        {last5.length > 0 && <div className="last"><span>So‘nggi {last5.length}</span>{last5.map((x) => <ResultMark key={x.m.id} o={x.r} size="sm" />)}</div>}
+        {last5.length > 0 && <div className="last"><span>{tr('So‘nggi {n}', { n: last5.length })}</span>{last5.map((x) => <ResultMark key={x.m.id} o={x.r} size="sm" />)}</div>}
       </div>
       <div className="nt-formline-track nt-scroll-x">
         <div className="nt-formline-bars" style={{ '--n': items.length }}>
@@ -115,7 +97,7 @@ function FormLine({ matches, gid, onJump }) {
               <button key={x.m.id} type="button" className={'col ' + (x.r === 'I' ? 'i' : (x.r || 'n').toLowerCase())}
                 style={{ '--h': h, '--i': i }} onClick={() => onJump(x.m.id)} title={label} aria-label={label}>
                 <span className={'bar ' + (x.gd > 0 ? 'up' : x.gd < 0 ? 'dn' : 'eq')} />
-                <span className="lt">{x.r === 'I' ? 'I' : outLetter(x.r)}</span>
+                <span className="lt">{x.r === 'I' ? tr('I') : outLetter(x.r)}</span>
               </button>
             );
           })}
@@ -129,7 +111,7 @@ function FormLine({ matches, gid, onJump }) {
 function LiveStrip({ m, gid, onOpen }) {
   const d = displaySides(m, gid);
   const min = m.live_minute ?? 0;
-  const span = Math.max(90, min, ...m.goals.map((g) => g.minute || 0));
+  const span = timelineSpan(m);
   const pct = (v) => `${Math.max(0, Math.min(100, (v / span) * 100))}%`;
   const hs = scorerPreview(scorersOf(m, d.hGid), 3);
   const as = d.aGid ? scorerPreview(scorersOf(m, d.aGid), 3) : '';
@@ -139,10 +121,10 @@ function LiveStrip({ m, gid, onOpen }) {
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(m.id); } }}>
       <span className="nt-live-bg" aria-hidden="true" />
       <div className="nt-live-top">
-        <span className="nt-chip live"><LiveDot />Jonli</span>
+        <span className="nt-chip live"><LiveDot />{tr('Jonli')}</span>
         <b className="min nt-tab">{min}’</b>
         <span className="meta">{[m.tour_label, fmtLong(m.match_date)].filter(Boolean).join(' · ')}</span>
-        <span className="cta">Boshqaruv <I.ChevronRight size={14} /></span>
+        <span className="cta">{tr('Boshqaruv')} <I.ChevronRight size={14} /></span>
       </div>
       <div className="nt-live-board">
         <div className="side h"><span className="nm" title={d.hName}><Nb text={d.hName} /></span>{hs && <span className="s">{hs}</span>}</div>
@@ -152,9 +134,9 @@ function LiveStrip({ m, gid, onOpen }) {
         <div className="side a"><span className="nm" title={d.aName}>{d.aName ? <Nb text={d.aName} /> : '—'}</span>{as && <span className="s">{as}</span>}</div>
       </div>
       <div className="nt-live-line" aria-hidden="true">
-        <div className="trk"><span className="fill" style={{ '--w': Math.min(1, min / span) }} /><span className="ht" style={{ left: pct(45) }} /><span className="now" style={{ left: pct(min) }} /></div>
+        <div className="trk"><span className="fill" style={{ '--w': Math.min(1, min / span) }} /><span className="ht" style={{ left: pct(span / 2) }} /><span className="now" style={{ left: pct(min) }} /></div>
         {marks.map((g) => <span key={g.i} className={'mk ' + (g.up ? 'up' : 'dn')} style={{ left: pct(g.minute) }}><em className="nt-tab">{g.minute}’</em></span>)}
-        <div className="lbls nt-tab"><span>0’</span><span style={{ left: pct(45) }}>45’</span><span className="end">{span}’</span></div>
+        <div className="lbls nt-tab"><span>0’</span><span style={{ left: pct(span / 2) }}>{Math.round(span / 2)}’</span><span className="end">{span}’</span></div>
       </div>
     </article>
   );
@@ -172,9 +154,9 @@ function MonthSections({ list, gid, onOpen, seasonYear, flash }) {
     return (
       <section className="nt-month" key={gi}>
         <header className="nt-month-h">
-          <h3>{grp.month ? monthName(grp.month) : 'Sana yo‘q'}{grp.month && <span className="yr nt-tab"> {y}</span>}</h3>
+          <h3>{grp.month ? monthName(grp.month) : tr('Sana yo‘q')}{grp.month && <span className="yr nt-tab"> {y}</span>}</h3>
           <span className="ln" aria-hidden="true" />
-          <span className="cnt nt-tab">{grp.items.length} o‘yin{(w + d + l) > 0 && <> · <b className="w">{w}</b>G <b className="d">{d}</b>D <b className="l">{l}</b>M</>}</span>
+          <span className="cnt nt-tab">{tr('{n} o‘yin', { n: grp.items.length })}{(w + d + l) > 0 && <> · <b className="w">{w}</b>{outLetter('W')} <b className="d">{d}</b>{outLetter('D')} <b className="l">{l}</b>{outLetter('L')}</>}</span>
         </header>
         <div className="nt-fixtures">
           {grp.items.map((m) => <Fixture key={m.id} m={m} gid={gid} onOpen={onOpen} i={idx++} flash={flash === m.id} />)}
@@ -194,17 +176,17 @@ function Fixture({ m, gid, onOpen, i, flash }) {
   const p = parseISO(m.match_date);
   const edge = sched ? 'sched' : r === 'I' ? 'int' : String(r).toLowerCase();
   const hWin = !sched && o === 'W', aWin = !sched && o === 'L';
-  const resLabel = sched ? 'O‘yin kutilmoqda' : r === 'I' ? (o === 'D' ? 'Ichki o‘yin · durang' : `Ichki o‘yin · ${o === 'W' ? d.hName : d.aName} g‘olib`) : outWord(r);
+  const resLabel = sched ? tr('O‘yin kutilmoqda') : r === 'I' ? (o === 'D' ? tr('Ichki o‘yin · durang') : tr('Ichki o‘yin · {name} g‘olib', { name: o === 'W' ? d.hName : d.aName })) : outWord(r);
   return (
     <article id={'nt-m-' + m.id} className={'nt-fx e-' + edge + (flash ? ' flash' : '')} style={{ '--i': Math.min(i, 14) }}
       role="button" tabIndex={0} onClick={() => onOpen(m.id)} aria-label={`${d.hName} ${sched ? '' : d.hScore + ':' + d.aScore} ${d.aName || ''}, ${resLabel}`}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(m.id); } }}>
       <div className="dt">
-        {p ? <><b className="nt-tab">{p.d}</b><span>{MONTHS_SHORT[p.m - 1]}</span><em>{weekday(m.match_date)}</em></> : <span>—</span>}
+        {p ? <><b className="nt-tab">{p.d}</b><span>{monthShort(p.m)}</span><em>{weekday(m.match_date)}</em></> : <span>—</span>}
       </div>
       <div className="cp">
-        <span className="tour">{m.tour_label || (m.is_internal ? 'Ichki o‘yin' : 'O‘rtoqlik o‘yini')}</span>
-        <span className="tp">{m.is_internal ? 'Guruhlararo' : 'Tashqi raqib'}</span>
+        <span className="tour">{m.tour_label || (m.is_internal ? tr('Ichki o‘yin') : tr('O‘rtoqlik o‘yini'))}</span>
+        <span className="tp">{m.is_internal ? tr('Guruhlararo') : tr('Tashqi raqib')}</span>
       </div>
       <div className="mt">
         <div className={'tm h' + (hWin ? ' win' : aWin ? ' lose' : '')}>
@@ -222,7 +204,7 @@ function Fixture({ m, gid, onOpen, i, flash }) {
         </div>
       </div>
       <div className="rs">
-        {sched ? <StatusChip m={m} compact /> : r === 'I' ? <span className="nt-res int sm" title={resLabel}>I</span> : <ResultMark o={r} />}
+        {sched ? <StatusChip m={m} compact /> : r === 'I' ? <span className="nt-res int sm" title={resLabel}>{tr('I')}</span> : <ResultMark o={r} />}
       </div>
       <I.ChevronRight size={16} className="go" />
     </article>

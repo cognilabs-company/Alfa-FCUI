@@ -1,14 +1,14 @@
 // @ts-nocheck
-/* Match detail — scoreboard, 0'–90' timeline, formation pitch, events, live desk. */
+/* Match detail — scoreboard, live desk, timeline over the real match length, events, line-ups. */
 import React from 'react';
 import { Icon } from '@/shared/ui/icons';
 import { apiUpdatePerformanceMatch, apiPatchPerformanceMatchState } from '@/shared/api';
 import { useGroupRosterQuery } from '@/features/performance-table/model/use-performance-table';
 import { SearchableSelect } from '@/shared/ui/controls';
 import { notify } from '@/shared/ui/dialogs';
-import { outcome, outWord, fmtLong, scorersOf, matchEvents, toPayload, surname } from './lib';
+import { outcome, outWord, fmtLong, scorersOf, matchEvents, toPayload, surname, sideList, matchDuration, timelineSpan, DEFAULT_DURATION } from './lib';
 import { Nb, Crest, StatusChip, LiveDot, BallGlyph, AssistGlyph, SubGlyph } from './ui';
-import { Lineup, useShapes } from './pitch/Pitch';
+import { tr } from './i18n';
 
 const I = Icon;
 
@@ -19,38 +19,37 @@ export function MatchDetail({ m, groups, onBack, onEdit, onDelete, onChanged }) 
   const homeId = m.home_group_id;
   const awayId = m.is_internal ? m.away_group_id : null;
   const events = matchEvents(m);
-  const shapesState = useShapes(m);
 
   return (
     <div className="nt-detail">
       <div className="nt-subhead">
-        <button className="nt-back" onClick={onBack}><I.ChevronLeft size={16} /> Natijalar</button>
+        <button className="nt-back" onClick={onBack}><I.ChevronLeft size={16} /> {tr('Natijalar')}</button>
         <span className="sp" />
-        <button className="btn" onClick={onEdit}><I.Edit size={15} /> <span className="lbl">Tahrirlash</span></button>
-        <button className="btn ghost danger-ghost nt-del" onClick={onDelete} aria-label="O‘chirish" title="O‘chirish"><I.Trash2 size={15} /> <span className="lbl">O‘chirish</span></button>
+        <button className="btn" onClick={onEdit}><I.Edit size={15} /> <span className="lbl">{tr('Tahrirlash')}</span></button>
+        <button className="btn ghost danger-ghost nt-del" onClick={onDelete} aria-label={tr('O‘chirish')} title={tr('O‘chirish')}><I.Trash2 size={15} /> <span className="lbl">{tr('O‘chirish')}</span></button>
       </div>
 
       <section className={'nt-score' + (isLive ? ' live' : '') + (o && !isLive && !sched && !m.is_internal ? ' res-' + o.toLowerCase() : '')}>
         <span className="nt-score-bg" aria-hidden="true" />
         <div className="nt-score-meta">
           <StatusChip m={m} />
-          {m.is_internal && <span className="nt-chip int">Ichki o‘yin</span>}
+          {m.is_internal && <span className="nt-chip int">{tr('Ichki o‘yin')}</span>}
           {m.tour_label && <span className="t">{m.tour_label}</span>}
           {m.match_date && <span className="t">{fmtLong(m.match_date)}</span>}
         </div>
         <div className="nt-score-grid">
           <ScoreSide name={m.home_group_name} ours scorers={scorersOf(m, homeId)} />
           <div className="nt-score-mid">
-            <div className="nums nt-tab" aria-label={sched ? 'Hisob yo‘q' : `${m.home_score ?? 0} : ${m.away_score ?? 0}`}>
+            <div className="nums nt-tab" aria-label={sched ? tr('Hisob yo‘q') : `${m.home_score ?? 0} : ${m.away_score ?? 0}`}>
               <span className="n">{sched ? '–' : m.home_score ?? 0}</span>
               <span className="sep" aria-hidden="true" />
               <span className="n">{sched ? '–' : m.away_score ?? 0}</span>
             </div>
             {isLive && <div className="state live"><LiveDot /> <b className="nt-tab">{m.live_minute ?? 0}’</b></div>}
             {!isLive && !sched && o && (m.is_internal
-              ? <div className="state">{o === 'D' ? 'Durang' : `${o === 'W' ? m.home_group_name : m.away_name} g‘olib`}</div>
+              ? <div className="state">{o === 'D' ? tr('Durang') : tr('{name} g‘olib', { name: o === 'W' ? m.home_group_name : m.away_name })}</div>
               : <div className={'state ' + o.toLowerCase()}>{outWord(o)}</div>)}
-            {sched && <div className="state">O‘yin kutilmoqda</div>}
+            {sched && <div className="state">{tr('O‘yin kutilmoqda')}</div>}
           </div>
           <ScoreSide name={m.away_name} ours={m.is_internal} scorers={m.is_internal ? scorersOf(m, awayId) : []}
             oppGoals={!m.is_internal ? (m.away_score ?? 0) : 0} right />
@@ -61,7 +60,7 @@ export function MatchDetail({ m, groups, onBack, onEdit, onDelete, onChanged }) 
 
       {events.some((e) => e.min != null) && <Timeline m={m} events={events} />}
 
-      <Lineup m={m} shapesState={shapesState} />
+      <LineupCard m={m} />
 
       <div className={'nt-detail-foot' + (m.is_internal ? ' two' : '')}>
         {events.length > 0 && <EventList m={m} events={events} />}
@@ -81,7 +80,7 @@ function ScoreSide({ name, ours, scorers, oppGoals = 0, right = false }) {
           {scorers.map((s, i) => (
             <li key={i}><span className="full">{s.name}</span><span className="short">{surname(s.name)}</span>{s.minute != null && <b className="nt-tab">{s.minute}’</b>}</li>
           ))}
-          {oppGoals > 0 && <li><span>{oppGoals} gol</span></li>}
+          {oppGoals > 0 && <li><span>{tr('{n} gol', { n: oppGoals })}</span></li>}
         </ul>
       )}
     </div>
@@ -89,10 +88,22 @@ function ScoreSide({ name, ours, scorers, oppGoals = 0, right = false }) {
 }
 
 /* ============================ TIMELINE ============================ */
+/** axis ticks for a match of `span` minutes; the half-time mark sits at half of the real duration */
+function axisTicks(span, half) {
+  const step = span <= 40 ? 5 : span <= 70 ? 10 : 15;
+  const t = [];
+  for (let v = 0; v < span; v += step) if (span - v >= step * 0.5 || v === 0) t.push(v);
+  t.push(span);
+  if (half > 0 && half < span && !t.includes(half)) { t.push(half); t.sort((x, y) => x - y); }
+  // drop a regular tick that would collide with the half-time label
+  return t.filter((v) => v === half || v === 0 || v === span || Math.abs(v - half) >= step * 0.5);
+}
+
 function Timeline({ m, events }) {
   const timed = events.filter((e) => e.min != null);
-  const maxMin = Math.max(90, m.status === 'live' ? (m.live_minute ?? 0) : 0, ...timed.map((e) => e.min));
-  const span = maxMin > 90 ? Math.ceil(maxMin / 5) * 5 : 90;
+  const span = timelineSpan(m);
+  const duration = matchDuration(m);
+  const half = Math.round((m.status === 'live' ? DEFAULT_DURATION : duration) / 2);
   const pos = (v) => Math.max(0, Math.min(100, (v / span) * 100));
   // nudge markers that would overlap on the same side onto a second row
   const placed = [];
@@ -105,34 +116,36 @@ function Timeline({ m, events }) {
       placed.push({ ...e, p, row });
     });
   });
-  const ticks = [0, 15, 30, 45, 60, 75, 90].concat(span > 90 ? [span] : []);
+  const ticks = axisTicks(span, half);
   const liveAt = m.status === 'live' && m.live_minute != null ? pos(m.live_minute) : null;
-  const awayName = m.away_name || 'Raqib';
+  const awayName = m.away_name || tr('Raqib');
+  const known = m.status === 'finished' && m.live_minute > 0;
 
   return (
     <section className="nt-card nt-tl">
       <header className="nt-card-h">
-        <div className="t"><span className="nt-kicker">Xronologiya</span><h3>0–{span}’ daqiqa</h3></div>
-        <div className="nt-legend"><span><BallGlyph size={13} /> gol</span><span><SubGlyph size={13} /> almashtirish</span></div>
+        <div className="t"><span className="nt-kicker">{tr('Xronologiya')}</span><h3 className="nt-tab">{tr('0–{n}’ daqiqa', { n: span })}</h3>
+          {known && <span className="nt-tl-dur nt-tab"><I.Timer size={13} /> {tr('O‘yin {n} daqiqa davom etgan', { n: duration })}</span>}</div>
+        <div className="nt-legend"><span><BallGlyph size={13} /> {tr('gol')}</span><span><SubGlyph size={13} /> {tr('almashtirish')}</span></div>
       </header>
       <div className="nt-tl-stage">
         <div className="nt-tl-team h"><Crest name={m.home_group_name} ours size="xs" /><span>{m.home_group_name}</span></div>
         <div className="nt-tl-band">
           <div className="nt-tl-axis">
             {liveAt != null && <span className="live" style={{ width: liveAt + '%' }} />}
-            {ticks.map((t) => <span key={t} className={'tick' + (t === 45 ? ' ht' : '') + (t % 30 === 15 && t !== 45 ? ' minor' : '')} style={{ left: pos(t) + '%' }}><em>{t === 45 ? 'TA' : t + '’'}</em></span>)}
+            {ticks.map((t) => <span key={t} className={'tick' + (t === half ? ' ht' : '')} style={{ left: pos(t) + '%' }}><em>{t === half ? tr('TA') : t + '’'}</em></span>)}
           </div>
           {placed.map((e) => (
             <button key={e.key} type="button" className={'nt-tl-mk ' + e.side + ' ' + e.type + ' r' + e.row + (e.p < 10 ? ' le' : e.p > 90 ? ' re' : '')}
               style={{ left: e.p + '%', '--d': `${200 + e.p * 9}ms` }}
-              aria-label={e.type === 'goal' ? `${e.min}’ gol: ${e.name}${e.assist ? ', assist: ' + e.assist : ''}` : `${e.min}’ almashtirish: ${e.inn} kirdi, ${e.out} chiqdi`}>
+              aria-label={e.type === 'goal' ? tr('{m}’ gol: {name}', { m: e.min, name: e.name }) + (e.assist ? tr(', assist: {name}', { name: e.assist }) : '') : tr('{m}’ almashtirish: {inn} kirdi, {out} chiqdi', { m: e.min, inn: e.inn, out: e.out })}>
               <span className="stem" />
               <span className="hd">{e.type === 'goal' ? <BallGlyph size={13} /> : <SubGlyph size={13} />}</span>
               {e.type === 'goal' && <span className="mn nt-tab" aria-hidden="true">{e.min}’</span>}
               <span className="tip">
                 {e.type === 'goal'
-                  ? <><b className="k nt-tab">Gol · {e.min}’</b><span className="who">{e.name}</span>{e.assist && <span className="as">Assist: {e.assist}</span>}</>
-                  : <><b className="k nt-tab">Almashtirish · {e.min}’</b><span className="in">↑ {e.inn}</span><span className="out">↓ {e.out}</span></>}
+                  ? <><b className="k nt-tab">{tr('Gol · {m}’', { m: e.min })}</b><span className="who">{e.name}</span>{e.assist && <span className="as">{tr('Assist: {name}', { name: e.assist })}</span>}</>
+                  : <><b className="k nt-tab">{tr('Almashtirish · {m}’', { m: e.min })}</b><span className="in">↑ {e.inn}</span><span className="out">↓ {e.out}</span></>}
               </span>
             </button>
           ))}
@@ -143,12 +156,52 @@ function Timeline({ m, events }) {
   );
 }
 
+/* ============================ LINE-UPS (plain lists) ============================ */
+function LineupCard({ m }) {
+  const teams = [{ gid: m.home_group_id, name: m.home_group_name }];
+  if (m.is_internal) teams.push({ gid: m.away_group_id, name: m.away_name });
+  const withData = teams.map((t) => ({ ...t, L: sideList(m, t.gid) })).filter((t) => t.L.start.length + t.L.sub.length > 0);
+  if (!withData.length) return null;
+  const Row = ({ p, L, bench }) => {
+    const g = L.goalsBy[p.student_id] || 0, a = L.assistBy[p.student_id] || 0;
+    const outAt = L.subOut[p.student_id], inAt = L.subIn[p.student_id];
+    return (
+      <li className={bench && inAt === undefined ? 'idle' : ''}>
+        <span className="nm" title={p.student_name}>{p.student_name}</span>
+        <span className="mk nt-tab">
+          {g > 0 && <b className="g" title={tr('{n} gol', { n: g })}><BallGlyph size={11} />{g > 1 ? g : ''}</b>}
+          {a > 0 && <b className="a" title={tr('Assistlar') + ': ' + a}><AssistGlyph size={11} />{a > 1 ? a : ''}</b>}
+          {outAt !== undefined && <b className="o">↓{outAt != null ? ` ${outAt}’` : ''}</b>}
+          {inAt !== undefined && <b className="i">↑{inAt != null ? ` ${inAt}’` : ''}</b>}
+        </span>
+      </li>
+    );
+  };
+  return (
+    <section className={'nt-card nt-lu' + (withData.length > 1 ? ' two' : '')}>
+      <header className="nt-card-h"><div className="t"><span className="nt-kicker">{tr('Tarkib')}</span><h3>{tr('O‘yin tarkibi')}</h3></div></header>
+      <div className="nt-lu-body">
+        {withData.map((t) => (
+          <div className="nt-lu-team" key={t.gid}>
+            <div className="nt-lu-h"><Crest name={t.name} ours size="sm" /><b title={t.name}>{t.name}</b>
+              <span className="cnt nt-tab">{tr('{n} asosiy', { n: t.L.start.length })} · {tr('{n} zaxira', { n: t.L.sub.length })}</span></div>
+            <div className="nt-lu-cols">
+              <div><div className="k">{tr('Asosiy tarkib')}</div><ul>{t.L.start.map((p) => <Row key={p.student_id} p={p} L={t.L} />)}</ul></div>
+              {t.L.sub.length > 0 && <div><div className="k">{tr('Zaxira')}</div><ul>{t.L.sub.map((p) => <Row key={p.student_id} p={p} L={t.L} bench />)}</ul></div>}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /* ============================ EVENT LIST ============================ */
 function EventList({ m, events }) {
   const untimed = events.some((e) => e.min == null);
   return (
     <section className="nt-card nt-events">
-      <header className="nt-card-h"><div className="t"><span className="nt-kicker">Voqealar</span><h3>O‘yin bayoni</h3></div></header>
+      <header className="nt-card-h"><div className="t"><span className="nt-kicker">{tr('Voqealar')}</span><h3>{tr('O‘yin bayoni')}</h3></div></header>
       <ol className="nt-ev">
         {events.map((e, i) => (
           <li key={e.key} className={'nt-ev-row ' + e.side + ' ' + e.type} style={{ '--i': i }}>
@@ -156,14 +209,14 @@ function EventList({ m, events }) {
             <span className="ic">{e.type === 'goal' ? <BallGlyph size={14} /> : <SubGlyph size={14} />}</span>
             <span className="tx">
               {e.type === 'goal'
-                ? <><b>{e.opp ? 'Raqib goli' : e.name}</b>{e.assist ? <em><AssistGlyph size={12} /> {e.assist}</em> : e.opp ? <em>{e.name}</em> : null}</>
+                ? <><b>{e.opp ? tr('Raqib goli') : e.name}</b>{e.assist ? <em><AssistGlyph size={12} /> {e.assist}</em> : e.opp ? <em>{e.name}</em> : null}</>
                 : <><b className="in">↑ {e.inn}</b><em className="out">↓ {e.out}</em></>}
             </span>
-            <Crest name={e.side === 'h' ? m.home_group_name : (m.away_name || 'Raqib')} ours={e.side === 'h' || m.is_internal} size="xs" />
+            <Crest name={e.side === 'h' ? m.home_group_name : (m.away_name || tr('Raqib'))} ours={e.side === 'h' || m.is_internal} size="xs" />
           </li>
         ))}
       </ol>
-      {untimed && <p className="nt-fine">Daqiqasi kiritilmagan voqealar “—” bilan ko‘rsatilgan.</p>}
+      {untimed && <p className="nt-fine">{tr('Daqiqasi kiritilmagan voqealar “—” bilan ko‘rsatilgan.')}</p>}
     </section>
   );
 }
@@ -172,14 +225,14 @@ function EventList({ m, events }) {
 function MatchStats({ m, homeId, awayId }) {
   const cnt = (arr, gid, f = () => true) => arr.filter((x) => x.group_id === gid && f(x)).length;
   const rows = [
-    { k: 'Gollar', h: m.home_score ?? 0, a: m.away_score ?? 0 },
-    { k: 'Assistlar', h: cnt(m.goals, homeId, (g) => g.assist_student_id), a: cnt(m.goals, awayId, (g) => g.assist_student_id) },
-    { k: 'Almashtirishlar', h: cnt(m.subs, homeId), a: cnt(m.subs, awayId) },
-    { k: 'Asosiy tarkib', h: cnt(m.participations, homeId, (p) => p.status === 'start'), a: cnt(m.participations, awayId, (p) => p.status === 'start') },
+    { k: tr('Gollar'), h: m.home_score ?? 0, a: m.away_score ?? 0 },
+    { k: tr('Assistlar'), h: cnt(m.goals, homeId, (g) => g.assist_student_id), a: cnt(m.goals, awayId, (g) => g.assist_student_id) },
+    { k: tr('Almashtirishlar'), h: cnt(m.subs, homeId), a: cnt(m.subs, awayId) },
+    { k: tr('Asosiy tarkib'), h: cnt(m.participations, homeId, (p) => p.status === 'start'), a: cnt(m.participations, awayId, (p) => p.status === 'start') },
   ];
   return (
     <section className="nt-card nt-cmp">
-      <header className="nt-card-h"><div className="t"><span className="nt-kicker">Taqqoslash</span><h3>O‘yin ko‘rsatkichlari</h3></div></header>
+      <header className="nt-card-h"><div className="t"><span className="nt-kicker">{tr('Taqqoslash')}</span><h3>{tr('O‘yin ko‘rsatkichlari')}</h3></div></header>
       <div className="nt-cmp-head">
         <span><Crest name={m.home_group_name} ours size="xs" /> <b title={m.home_group_name}>{m.home_group_name}</b></span>
         <span><b title={m.away_name}>{m.away_name}</b> <Crest name={m.away_name} ours size="xs" /></span>
@@ -207,22 +260,110 @@ function StartLive({ m, onChanged }) {
   async function go() {
     setBusy(true);
     try { await apiPatchPerformanceMatchState(m.id, { status: 'live', live_minute: m.live_minute ?? 0 }); onChanged(); }
-    catch (e) { notify.error(e.message || 'Xatolik'); } finally { setBusy(false); }
+    catch (e) { notify.error(e.message || tr('Xatolik')); } finally { setBusy(false); }
   }
   return (
     <section className="nt-card nt-startlive">
       <span className="ic"><I.Clock size={20} /></span>
-      <div className="t"><b>Bu o‘yin rejalashtirilgan</b><span>Hakam hushtagi chalinganda jonli boshqaruvni yoqing.</span></div>
-      <button className="btn primary" onClick={go} disabled={busy}><LiveDot /> Jonli boshlash</button>
+      <div className="t"><b>{tr('Bu o‘yin rejalashtirilgan')}</b><span>{tr('Hakam hushtagi chalinganda jonli boshqaruvni yoqing.')}</span></div>
+      <button className="btn primary" onClick={go} disabled={busy}><LiveDot /> {tr('Jonli boshlash')}</button>
     </section>
   );
 }
 
+/**
+ * Live desk state that never blocks a click.
+ *  - every click changes the local value at once (optimistic);
+ *  - saves run one at a time, in click order; consecutive state patches are merged
+ *    into the one still waiting, so the server always ends on the latest value;
+ *  - responses are never written back into the local state, so a slow/stale answer
+ *    can't overwrite a newer click; server values are adopted only when nothing is
+ *    queued or in flight (after the queue drains we refetch once).
+ */
+export function useLiveSync(m, onChanged, api = { patch: apiPatchPerformanceMatchState, put: apiUpdatePerformanceMatch }) {
+  const fromServer = () => ({ minute: m.live_minute ?? 0, home: m.home_score ?? 0, away: m.away_score ?? 0 });
+  const [st, setSt] = React.useState(fromServer);
+  const stRef = React.useRef(st);
+  const baseRef = React.useRef(toPayload(m));       // latest full payload we know of (for PUTs)
+  const queue = React.useRef([]);
+  const running = React.useRef(false);
+  const [phase, setPhase] = React.useState('idle'); // idle | saving | saved | error
+  const idRef = React.useRef(m.id);
+  idRef.current = m.id;
+  const changedRef = React.useRef(onChanged);
+  changedRef.current = onChanged;
+
+  const idle = () => !running.current && queue.current.length === 0;
+  React.useEffect(() => {
+    if (!idle()) return;
+    stRef.current = fromServer(); setSt(stRef.current); baseRef.current = toPayload(m);
+  }, [m]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function setLocal(patch) { stRef.current = { ...stRef.current, ...patch }; setSt(stRef.current); }
+
+  async function run() {
+    if (running.current) return;
+    running.current = true; setPhase('saving');
+    let failed = false;
+    while (queue.current.length) {
+      const op = queue.current.shift();
+      try {
+        if (op.kind === 'patch') await api.patch(idRef.current, op.data);
+        else await api.put(idRef.current, op.payload);
+      } catch (e) { failed = true; notify.error(e.message || tr('Xatolik')); }
+    }
+    running.current = false;
+    setPhase(failed ? 'error' : 'saved');
+    changedRef.current?.();
+  }
+  function patch(data) {
+    const tail = queue.current[queue.current.length - 1];
+    if (tail && tail.kind === 'patch') Object.assign(tail.data, data);
+    else queue.current.push({ kind: 'patch', data: { ...data } });
+    run();
+  }
+  function put(mutate) {
+    const p = JSON.parse(JSON.stringify(baseRef.current));
+    mutate(p);
+    p.live_minute = stRef.current.minute; p.home_score = stRef.current.home; p.away_score = stRef.current.away;
+    baseRef.current = p;
+    queue.current.push({ kind: 'put', payload: p });
+    run();
+  }
+
+  function setMinute(v) { const n = Math.max(0, Math.min(130, v)); setLocal({ minute: n }); baseRef.current.live_minute = n; patch({ live_minute: n }); }
+  function setScore(side, v) {
+    const n = Math.max(0, v);
+    setLocal(side === 'h' ? { home: n } : { away: n });
+    baseRef.current[side === 'h' ? 'home_score' : 'away_score'] = n;
+    patch(side === 'h' ? { home_score: n } : { away_score: n });
+  }
+  return {
+    st, phase, setMinute, setScore,
+    bumpMinute: (d) => setMinute(stRef.current.minute + d),
+    bumpScore: (side, d) => setScore(side, (side === 'h' ? stRef.current.home : stRef.current.away) + d),
+    addGoal(side, studentId, assistId) {
+      const key = side === 'h' ? 'home' : 'away';
+      setLocal({ [key]: stRef.current[key] + 1 });
+      put((p) => { p.goals = [...p.goals, { student_id: Number(studentId), minute: stRef.current.minute, assist_student_id: assistId ? Number(assistId) : null }]; });
+    },
+    addSub(outId, inId) {
+      put((p) => {
+        p.subs = [...p.subs, { out_student_id: Number(outId), in_student_id: Number(inId), minute: stRef.current.minute }];
+        // the incoming player must exist in the lineup (as 'sub') so they count as on-field afterwards
+        if (!p.participations.some((pp) => pp.student_id === Number(inId))) p.participations = [...p.participations, { student_id: Number(inId), status: 'sub' }];
+      });
+    },
+    // the final minute becomes the match length (the API has no duration field)
+    finish: () => patch({ status: 'finished', live_minute: stRef.current.minute }),
+  };
+}
+
 function LiveDesk({ m, onChanged }) {
-  const [minute, setMinute] = React.useState(m.live_minute ?? 0);
-  const [busy, setBusy] = React.useState(false);
+  const live = useLiveSync(m, onChanged);
+  const { st, phase } = live;
+  const minute = st.minute;
   const [pick, setPick] = React.useState(null);   // {kind:'goal'|'sub', side:'h'|'a'}
-  React.useEffect(() => { setMinute(m.live_minute ?? 0); }, [m.live_minute]);
 
   const homeId = m.home_group_id, awayId = m.away_group_id;
   const sideGroup = (s) => (s === 'h' ? homeId : awayId);
@@ -250,45 +391,26 @@ function LiveDesk({ m, onChanged }) {
       .map((r) => ({ student_id: r.student_id, student_name: r.student_name || nameFromPart[r.student_id] || '—' }));
   };
 
-  async function patch(data) { setBusy(true); try { await apiPatchPerformanceMatchState(m.id, data); onChanged(); } catch (e) { notify.error(e.message || 'Xatolik'); } finally { setBusy(false); } }
-  async function put(payload) { setBusy(true); try { await apiUpdatePerformanceMatch(m.id, payload); onChanged(); setPick(null); } catch (e) { notify.error(e.message || 'Xatolik'); } finally { setBusy(false); } }
-
-  function setMin(v) { const n = Math.max(0, Math.min(130, v)); setMinute(n); patch({ live_minute: n }); }
-
-  async function addGoal(side, studentId, assistId) {
-    const p = toPayload(m); p.live_minute = minute;
-    if (side === 'h') p.home_score = (m.home_score ?? 0) + 1; else p.away_score = (m.away_score ?? 0) + 1;
-    if (studentId) p.goals = [...p.goals, { student_id: Number(studentId), minute, assist_student_id: assistId ? Number(assistId) : null }];
-    await put(p);
-  }
-  async function oppGoal() { await patch({ away_score: (m.away_score ?? 0) + 1 }); }
-  async function addSub(side, outId, inId) {
-    const p = toPayload(m); p.live_minute = minute;
-    p.subs = [...p.subs, { out_student_id: Number(outId), in_student_id: Number(inId), minute }];
-    // the incoming player must exist in the lineup (as 'sub') so they count as on-field afterwards
-    if (!p.participations.some((pp) => pp.student_id === Number(inId))) {
-      p.participations = [...p.participations, { student_id: Number(inId), status: 'sub' }];
-    }
-    await put(p);
-  }
-  async function finish() { await patch({ status: 'finished', live_minute: minute }); }
-
   const sideBlock = (side) => {
     const isH = side === 'h';
     const name = isH ? m.home_group_name : m.away_name;
-    const score = isH ? (m.home_score ?? 0) : (m.away_score ?? 0);
+    const score = isH ? st.home : st.away;
     const on = pick && pick.side === side;
     return (
       <div className={'nt-desk-side ' + side + (on ? ' on' : '')}>
         <div className="id"><Crest name={name} ours={isH || m.is_internal} size="sm" /><b title={name}>{name}</b></div>
-        <div className="sc nt-tab" key={score}>{score}</div>
+        <div className="nt-desk-score">
+          <button type="button" className="nt-sc-adj" onClick={() => live.bumpScore(side, -1)} disabled={score <= 0} aria-label={tr('{name}: hisobni kamaytirish', { name })}>−</button>
+          <div className="sc nt-tab" key={score}>{score}</div>
+          <button type="button" className="nt-sc-adj" onClick={() => live.bumpScore(side, 1)} aria-label={tr('{name}: hisobni oshirish', { name })}>+</button>
+        </div>
         <div className="acts">
           {(isH || m.is_internal)
             ? <>
-                <button className={'nt-desk-btn' + (on && pick.kind === 'goal' ? ' act' : '')} onClick={() => setPick({ kind: 'goal', side })} disabled={busy}><BallGlyph size={15} /> Gol</button>
-                <button className={'nt-desk-btn' + (on && pick.kind === 'sub' ? ' act' : '')} onClick={() => setPick({ kind: 'sub', side })} disabled={busy}><SubGlyph size={15} /> Almashtirish</button>
+                <button className={'nt-desk-btn' + (on && pick.kind === 'goal' ? ' act' : '')} onClick={() => setPick({ kind: 'goal', side })}><BallGlyph size={15} /> {tr('Gol')}</button>
+                <button className={'nt-desk-btn' + (on && pick.kind === 'sub' ? ' act' : '')} onClick={() => setPick({ kind: 'sub', side })}><SubGlyph size={15} /> {tr('Almashtirish')}</button>
               </>
-            : <button className="nt-desk-btn" onClick={oppGoal} disabled={busy}><BallGlyph size={15} /> Raqib goli</button>}
+            : <button className="nt-desk-btn" onClick={() => live.bumpScore('a', 1)}><BallGlyph size={15} /> {tr('Raqib goli')}</button>}
         </div>
       </div>
     );
@@ -297,75 +419,76 @@ function LiveDesk({ m, onChanged }) {
   return (
     <section className="nt-card nt-desk">
       <header className="nt-desk-h">
-        <span className="nt-chip live"><LiveDot />Jonli boshqaruv</span>
-        <span className="hint">Har bir o‘zgarish darhol saqlanadi</span>
-        {busy && <span className="nt-desk-busy"><i />Saqlanmoqda</span>}
+        <span className="nt-chip live"><LiveDot />{tr('Jonli boshqaruv')}</span>
+        <span className="hint">{tr('Har bir o‘zgarish darhol saqlanadi')}</span>
+        {phase === 'saving' && <span className="nt-desk-busy" role="status"><i />{tr('Saqlanmoqda')}</span>}
+        {phase === 'saved' && <span className="nt-desk-busy ok" role="status"><I.Check size={13} weight="bold" />{tr('Saqlandi')}</span>}
       </header>
       <div className="nt-desk-grid">
         {sideBlock('h')}
         <div className="nt-desk-clock">
-          <span className="k">Daqiqa</span>
+          <span className="k">{tr('Daqiqa')}</span>
           <div className="row">
-            <button className="nt-step" onClick={() => setMin(minute - 1)} disabled={busy} aria-label="Bir daqiqa kamaytirish">−</button>
-            <b className="v nt-tab">{minute}’</b>
-            <button className="nt-step" onClick={() => setMin(minute + 1)} disabled={busy} aria-label="Bir daqiqa oshirish">+</button>
+            <button type="button" className="nt-step" onClick={() => live.bumpMinute(-1)} disabled={minute <= 0} aria-label={tr('Bir daqiqa kamaytirish')}>−</button>
+            <b className="v nt-tab" data-testid="live-minute">{minute}’</b>
+            <button type="button" className="nt-step" onClick={() => live.bumpMinute(1)} aria-label={tr('Bir daqiqa oshirish')}>+</button>
           </div>
-          <div className="prog" aria-hidden="true"><span style={{ '--w': Math.min(1, minute / 90) }} /><i style={{ left: '50%' }} /></div>
+          <div className="prog" aria-hidden="true"><span style={{ '--w': Math.min(1, minute / DEFAULT_DURATION) }} /><i style={{ left: '50%' }} /></div>
         </div>
         {sideBlock('a')}
       </div>
 
       {pick && pick.kind === 'goal' && (
         <GoalPick key={'g' + pick.side} side={pick.side} team={pick.side === 'h' ? m.home_group_name : m.away_name} minute={minute}
-          onField={onField(sideGroup(pick.side))} onAdd={addGoal} onCancel={() => setPick(null)} busy={busy} />
+          onField={onField(sideGroup(pick.side))} onAdd={(side, a, b) => { live.addGoal(side, a, b); setPick(null); }} onCancel={() => setPick(null)} />
       )}
       {pick && pick.kind === 'sub' && (
         <SubPick key={'s' + pick.side} side={pick.side} team={pick.side === 'h' ? m.home_group_name : m.away_name} minute={minute}
-          onField={onField(sideGroup(pick.side))} bench={inCandidates(sideGroup(pick.side))} onAdd={addSub} onCancel={() => setPick(null)} busy={busy} />
+          onField={onField(sideGroup(pick.side))} bench={inCandidates(sideGroup(pick.side))} onAdd={(side, o, i) => { live.addSub(o, i); setPick(null); }} onCancel={() => setPick(null)} />
       )}
 
       <div className="nt-desk-foot">
-        <button className="btn primary nt-finish" onClick={finish} disabled={busy}><I.Check size={16} weight="bold" /> O‘yinni yakunlash</button>
+        <button className="btn primary nt-finish" onClick={() => live.finish()}><I.Check size={16} weight="bold" /> {tr('O‘yinni yakunlash')}</button>
       </div>
     </section>
   );
 }
 
-function GoalPick({ side, team, minute, onField, onAdd, onCancel, busy }) {
+function GoalPick({ side, team, minute, onField, onAdd, onCancel }) {
   const [scorer, setScorer] = React.useState('');
   const [assist, setAssist] = React.useState('');
   const opts = onField.map((p) => ({ value: String(p.student_id), label: p.student_name }));
   return (
     <div className="nt-pick">
-      <div className="nt-pick-h"><BallGlyph size={15} /> <b className="nt-tab">Gol · {minute}’</b><span>{team}</span></div>
+      <div className="nt-pick-h"><BallGlyph size={15} /> <b className="nt-tab">{tr('Gol · {m}’', { m: minute })}</b><span>{team}</span></div>
       <div className="nt-pick-row">
-        <div className="f"><label>Gol urgan</label><SearchableSelect value={scorer} onChange={setScorer} options={opts} placeholder="O‘yinchini tanlang" /></div>
-        <div className="f"><label>Assist</label><SearchableSelect value={assist} onChange={setAssist} options={[{ value: '', label: 'Assist yo‘q' }, ...opts.filter((o) => o.value !== scorer)]} placeholder="Ixtiyoriy" /></div>
+        <div className="f"><label>{tr('Gol urgan')}</label><SearchableSelect value={scorer} onChange={setScorer} options={opts} placeholder={tr('O‘yinchini tanlang')} /></div>
+        <div className="f"><label>{tr('Assist')}</label><SearchableSelect value={assist} onChange={setAssist} options={[{ value: '', label: tr('Assist yo‘q') }, ...opts.filter((o) => o.value !== scorer)]} placeholder={tr('Ixtiyoriy')} /></div>
       </div>
       <div className="nt-pick-acts">
-        <button className="btn ghost" onClick={onCancel} disabled={busy}>Bekor</button>
-        <button className="btn primary" onClick={() => onAdd(side, scorer, assist)} disabled={busy || !scorer}><I.Check size={15} /> Golni qo‘shish</button>
+        <button className="btn ghost" onClick={onCancel}>{tr('Bekor')}</button>
+        <button className="btn primary" onClick={() => onAdd(side, scorer, assist)} disabled={!scorer}><I.Check size={15} /> {tr('Golni qo‘shish')}</button>
       </div>
     </div>
   );
 }
 
-function SubPick({ side, team, minute, onField, bench, onAdd, onCancel, busy }) {
+function SubPick({ side, team, minute, onField, bench, onAdd, onCancel }) {
   const [out, setOut] = React.useState('');
   const [inn, setInn] = React.useState('');
   const outOpts = onField.map((p) => ({ value: String(p.student_id), label: p.student_name }));
   const inOpts = bench.map((p) => ({ value: String(p.student_id), label: p.student_name }));
   return (
     <div className="nt-pick">
-      <div className="nt-pick-h"><SubGlyph size={15} /> <b className="nt-tab">Almashtirish · {minute}’</b><span>{team}</span></div>
+      <div className="nt-pick-h"><SubGlyph size={15} /> <b className="nt-tab">{tr('Almashtirish · {m}’', { m: minute })}</b><span>{team}</span></div>
       <div className="nt-pick-row">
-        <div className="f"><label className="out">↓ Maydondan chiqdi</label><SearchableSelect value={out} onChange={setOut} options={outOpts} placeholder="O‘yinchini tanlang" /></div>
-        <div className="f"><label className="in">↑ Maydonga kirdi</label><SearchableSelect value={inn} onChange={setInn} options={inOpts} placeholder="O‘yinchini tanlang" /></div>
+        <div className="f"><label className="out">{tr('↓ Maydondan chiqdi')}</label><SearchableSelect value={out} onChange={setOut} options={outOpts} placeholder={tr('O‘yinchini tanlang')} /></div>
+        <div className="f"><label className="in">{tr('↑ Maydonga kirdi')}</label><SearchableSelect value={inn} onChange={setInn} options={inOpts} placeholder={tr('O‘yinchini tanlang')} /></div>
       </div>
-      {inOpts.length === 0 && <div className="nt-muted">Kiritish uchun o‘yinchi yo‘q (hamma maydonda).</div>}
+      {inOpts.length === 0 && <div className="nt-muted">{tr('Kiritish uchun o‘yinchi yo‘q (hamma maydonda).')}</div>}
       <div className="nt-pick-acts">
-        <button className="btn ghost" onClick={onCancel} disabled={busy}>Bekor</button>
-        <button className="btn primary" onClick={() => onAdd(side, out, inn)} disabled={busy || !out || !inn}><I.Check size={15} /> Almashtirish</button>
+        <button className="btn ghost" onClick={onCancel}>{tr('Bekor')}</button>
+        <button className="btn primary" onClick={() => onAdd(side, out, inn)} disabled={!out || !inn}><I.Check size={15} /> {tr('Almashtirish')}</button>
       </div>
     </div>
   );

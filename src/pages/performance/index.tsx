@@ -5,9 +5,9 @@
  *  index.tsx   page shell: typographic header, four key numbers, tabs, routing
  *  jadval.tsx  fixture list (season form line, live strip, month groups)
  *  detail.tsx  one match: scoreboard, timeline, formation, events, live desk
- *  players.tsx team of the season XI + ranking   stats.tsx  season dashboard
- *  form.tsx    create / edit a match
- *  pitch/      formation.ts (client-side shapes), Pitch.tsx (markings, line-up)
+ *  players.tsx player ranking                   stats.tsx  season dashboard
+ *  form.tsx    create / edit a match            filters.tsx period + group filter bar
+ *  i18n.ts     uz / ru strings (tr), driven by the app language (useT)
  */
 import React from 'react';
 import './performance.css';
@@ -17,8 +17,10 @@ import { useCoachGroupsQuery, useAllMatchesQuery } from '@/features/performance-
 import { SearchableSelect } from '@/shared/ui/controls';
 import { notify, confirmDialog } from '@/shared/ui/dialogs';
 import { useQueryClient } from '@tanstack/react-query';
-import { hasData, summarize } from './lib';
+import { hasData, summarize, inPeriod, inGroup } from './lib';
 import { Count, Segmented, LiveDot, Crest } from './ui';
+import { tr, useNtLang } from './i18n';
+import { FilterBar } from './filters';
 import { JadvalView } from './jadval';
 import { MatchDetail } from './detail';
 import { PlayersView } from './players';
@@ -28,26 +30,27 @@ import { MatchForm } from './form';
 const I = Icon;
 
 export function PerformanceTable() {
+  useNtLang(); // every string below follows the app language
   const qc = useQueryClient();
   const currentYear = new Date().getFullYear();
 
   const [seasonYear, setSeasonYear] = React.useState(currentYear);
   const [tab, setTab] = React.useState('jadval');        // jadval | guruhlar | stats
-  const [selectedGroupId, setSelectedGroupId] = React.useState(null);
-  const [jadvalGroup, setJadvalGroup] = React.useState('all');
-  const [monthFilter, setMonthFilter] = React.useState('all');
+  const [groupF, setGroupF] = React.useState('all');     // 'all' | group id (string)
+  const [period, setPeriod] = React.useState({ kind: 'all' });
   const [sortBy, setSortBy] = React.useState('goals');   // goals | assists | ga | games
   const [openId, setOpenId] = React.useState(null);      // match detail
   const [form, setForm] = React.useState(null);          // {mode:'add'} | {mode:'edit', match}
 
   const groupsQuery = useCoachGroupsQuery();
   const groups = groupsQuery.data || [];
-  React.useEffect(() => {
-    if (!selectedGroupId && groups.length > 0) setSelectedGroupId(groups[0].id);
-  }, [groups, selectedGroupId]);
+  const gid = groupF === 'all' ? null : Number(groupF);
 
   const allQuery = useAllMatchesQuery(seasonYear, true);
   const allMatches = React.useMemo(() => (allQuery.data || []).filter(hasData), [allQuery.data]);
+  // no date / group params in the API → filter the fetched season on the client
+  const filtered = React.useMemo(() => allMatches.filter((m) => inPeriod(m, period) && inGroup(m, gid)), [allMatches, period, gid]);
+  function changeSeason(y) { setSeasonYear(y); setPeriod({ kind: 'all' }); }
 
   // every view switch starts at the top of the scrolling sheet
   const rootRef = React.useRef(null);
@@ -59,18 +62,17 @@ export function PerformanceTable() {
   function refetchAll() { qc.invalidateQueries({ queryKey: ['perf-all-matches'] }); }
 
   async function handleDelete(m) {
-    const ok = await confirmDialog(`"${m.home_group_name} ${m.home_score ?? ''}:${m.away_score ?? ''} ${m.away_name || ''}" o‘yinini o‘chirasizmi?`, { danger: true });
+    const ok = await confirmDialog(tr('"{name}" o‘yinini o‘chirasizmi?', { name: `${m.home_group_name} ${m.home_score ?? ''}:${m.away_score ?? ''} ${m.away_name || ''}` }), { danger: true });
     if (!ok) return false;
-    try { await apiDeletePerformanceMatch(m.id); notify.success('O‘yin o‘chirildi'); refetchAll(); return true; }
-    catch (e) { notify.error(e.message || 'Xatolik'); return false; }
+    try { await apiDeletePerformanceMatch(m.id); notify.success(tr('O‘yin o‘chirildi')); refetchAll(); return true; }
+    catch (e) { notify.error(e.message || tr('Xatolik')); return false; }
   }
 
-  const groupOptions = groups.map((g) => ({ value: String(g.id), label: g.name }));
-  const yearOptions = [currentYear, currentYear - 1, currentYear - 2].map((y) => ({ value: String(y), label: `${y}-mavsum` }));
+  const yearOptions = [currentYear, currentYear - 1, currentYear - 2].map((y) => ({ value: String(y), label: tr('{y}-mavsum', { y }) }));
 
-  if (groupsQuery.isLoading) return <div className="empty loading" style={{ padding: 64 }}>Yuklanmoqda…</div>;
-  if (groupsQuery.isError) return <div className="empty" style={{ padding: 48, color: 'var(--danger)' }}>Guruhlarni yuklashda xatolik.</div>;
-  if (groups.length === 0) return <div className="empty" style={{ padding: 48 }}>Sizga biriktirilgan guruh yo‘q.</div>;
+  if (groupsQuery.isLoading) return <div className="empty loading" style={{ padding: 64 }}>{tr('Yuklanmoqda…')}</div>;
+  if (groupsQuery.isError) return <div className="empty" style={{ padding: 48, color: 'var(--danger)' }}>{tr('Guruhlarni yuklashda xatolik.')}</div>;
+  if (groups.length === 0) return <div className="empty" style={{ padding: 48 }}>{tr('Sizga biriktirilgan guruh yo‘q.')}</div>;
 
   const openMatch = openId != null ? allMatches.find((m) => m.id === openId) : null;
 
@@ -86,14 +88,14 @@ export function PerformanceTable() {
   if (form) {
     return <div className="nt-page" ref={rootRef}>
       <MatchForm groups={groups} seasonYear={seasonYear} initial={form.mode === 'edit' ? form.match : null}
-        defaultGroupId={selectedGroupId}
+        defaultGroupId={gid || groups[0]?.id}
         onCancel={() => setForm(null)}
         onDone={() => { setForm(null); refetchAll(); }} />
     </div>;
   }
 
-  const played = allMatches.filter((m) => m.home_score != null && m.status !== 'scheduled');
-  const sm = summarize(played, null);
+  const played = filtered.filter((m) => m.home_score != null && m.status !== 'scheduled');
+  const sm = summarize(played, gid);
   const live = allMatches.filter((m) => m.status === 'live');
 
   return (
@@ -101,20 +103,20 @@ export function PerformanceTable() {
       <section className="nt-hero" key={'hero' + seasonYear}>
         <div className="nt-hero-bg" aria-hidden="true" />
         <div className="nt-hero-top">
-          <span className="nt-kicker">Alpha FC akademiyasi · {seasonYear}-mavsum</span>
+          <span className="nt-kicker">{tr('Alpha FC akademiyasi · {y}-mavsum', { y: seasonYear })}</span>
           <div className="nt-head-r">
-            <SearchableSelect value={String(seasonYear)} onChange={(v) => setSeasonYear(Number(v))} options={yearOptions} style={{ minWidth: 150 }} />
-            <button className="btn primary nt-add" onClick={() => setForm({ mode: 'add' })}><I.Plus size={16} weight="bold" /> O‘yin</button>
+            <SearchableSelect value={String(seasonYear)} onChange={(v) => changeSeason(Number(v))} options={yearOptions} style={{ minWidth: 150 }} />
+            <button className="btn primary nt-add" onClick={() => setForm({ mode: 'add' })}><I.Plus size={16} weight="bold" /> {tr('O‘yin')}</button>
           </div>
         </div>
         <div className="nt-hero-title">
-          <h1 className="nt-h1">Natijalar</h1>
-          <p className="nt-hero-sub">O‘yinlar hisobi, tarkiblar va mavsum ko‘rsatkichlari — bir joyda.</p>
+          <h1 className="nt-h1">{tr('Natijalar')}</h1>
+          <p className="nt-hero-sub">{tr('O‘yinlar hisobi, tarkiblar va mavsum ko‘rsatkichlari — bir joyda.')}</p>
           {live.length > 0 && (
             <div className="nt-head-live">
               {live.map((m) => (
                 <button key={m.id} className="nt-livepill" onClick={() => setOpenId(m.id)}>
-                  <LiveDot /><span className="lbl">Jonli</span>
+                  <LiveDot /><span className="lbl">{tr('Jonli')}</span>
                   <Crest name={m.home_group_name} ours size="xs" />
                   <b className="nt-tab">{m.home_score ?? 0}:{m.away_score ?? 0}</b>
                   <Crest name={m.away_name} ours={m.is_internal} size="xs" />
@@ -126,35 +128,32 @@ export function PerformanceTable() {
           )}
         </div>
 
-        <div className="nt-keys" key={seasonYear + ':' + played.length}>
-          <div className="nt-key"><span className="k">O‘yinlar</span><b className="nt-tab"><Count n={sm.n} /></b><span className="s">yakunlangan</span></div>
-          <div className="nt-key"><span className="k">G‘alaba</span><b className="nt-tab"><Count n={sm.w} delay={80} /></b><span className="s nt-tab">{sm.d} durang · {sm.l} mag‘lubiyat</span></div>
-          <div className="nt-key"><span className="k">Gollar</span><b className="nt-tab"><Count n={sm.gf} delay={140} /><i>:</i><Count n={sm.ga} delay={200} /></b><span className="s nt-tab">farq {sm.gf - sm.ga > 0 ? '+' : ''}{sm.gf - sm.ga}</span></div>
-          <div className="nt-key"><span className="k">G‘alaba ulushi</span><b className="nt-tab"><Count n={sm.n ? Math.round((sm.w / sm.n) * 100) : 0} delay={260} /><i>%</i></b><span className="s nt-tab">{sm.cs} ta toza himoya</span></div>
+        <div className="nt-keys" key={seasonYear + ':' + played.length + ':' + groupF}>
+          <div className="nt-key"><span className="k">{tr('O‘yinlar')}</span><b className="nt-tab"><Count n={sm.n} /></b><span className="s">{tr('yakunlangan')}</span></div>
+          <div className="nt-key"><span className="k">{tr('G‘alaba')}</span><b className="nt-tab"><Count n={sm.w} delay={80} /></b><span className="s nt-tab">{tr('{n} durang', { n: sm.d })} · {tr('{n} mag‘lubiyat', { n: sm.l })}</span></div>
+          <div className="nt-key"><span className="k">{tr('Gollar')}</span><b className="nt-tab"><Count n={sm.gf} delay={140} /><i>:</i><Count n={sm.ga} delay={200} /></b><span className="s nt-tab">{tr('farq {v}', { v: (sm.gf - sm.ga > 0 ? '+' : '') + (sm.gf - sm.ga) })}</span></div>
+          <div className="nt-key"><span className="k">{tr('G‘alaba ulushi')}</span><b className="nt-tab"><Count n={sm.n ? Math.round((sm.w / sm.n) * 100) : 0} delay={260} /><i>%</i></b><span className="s nt-tab">{tr('{n} ta toza himoya', { n: sm.cs })}</span></div>
         </div>
       </section>
 
       <div className="nt-tabbar">
-        <Segmented value={tab} onChange={setTab} ariaLabel="Bo‘limlar" variant="tabs" options={[
-          { value: 'jadval', label: 'Jadval' },
-          { value: 'guruhlar', label: 'O‘yinchilar' },
-          { value: 'stats', label: 'Statistika' },
+        <Segmented value={tab} onChange={setTab} ariaLabel={tr('Bo‘limlar')} variant="tabs" options={[
+          { value: 'jadval', label: tr('Jadval') },
+          { value: 'guruhlar', label: tr('O‘yinchilar') },
+          { value: 'stats', label: tr('Statistika') },
         ]} />
       </div>
 
+      <FilterBar period={period} setPeriod={setPeriod} group={groupF} setGroup={setGroupF} groups={groups}
+        seasonYear={seasonYear} seasonMatches={allMatches} count={filtered.length} />
+
       <div className="nt-view" key={tab}>
         {tab === 'jadval' && (
-          <JadvalView matches={allMatches} groups={groups} groupOptions={groupOptions}
-            jadvalGroup={jadvalGroup} setJadvalGroup={setJadvalGroup}
-            monthFilter={monthFilter} setMonthFilter={setMonthFilter} seasonYear={seasonYear}
+          <JadvalView matches={filtered} gid={gid} seasonYear={seasonYear} filtered={filtered.length !== allMatches.length}
             loading={allQuery.isLoading} error={allQuery.isError} onOpen={setOpenId} onAdd={() => setForm({ mode: 'add' })} />
         )}
-        {tab === 'guruhlar' && (
-          <PlayersView matches={allMatches} groups={groups} groupOptions={groupOptions}
-            selectedGroupId={selectedGroupId} setSelectedGroupId={setSelectedGroupId}
-            sortBy={sortBy} setSortBy={setSortBy} />
-        )}
-        {tab === 'stats' && <StatsView matches={allMatches} groups={groups} />}
+        {tab === 'guruhlar' && <PlayersView matches={filtered} groups={groups} gid={gid} sortBy={sortBy} setSortBy={setSortBy} />}
+        {tab === 'stats' && <StatsView matches={filtered} groups={gid ? groups.filter((g) => g.id === gid) : groups} />}
       </div>
     </div>
   );
