@@ -2,7 +2,8 @@
 /* O‘yinchilar — player ranking for the filtered matches (one group or all of them). */
 import React from 'react';
 import { summarize, initials } from './lib';
-import { Count, Segmented, Crest } from './ui';
+import { Count, Segmented, Crest, CardHead } from './ui';
+import { Icon } from '@/shared/ui/icons';
 import { tr } from './i18n';
 
 const COLS = () => [
@@ -63,12 +64,11 @@ export function PlayersView({ matches, groups, gid, sortBy, setSortBy }) {
           </div>
         : <>
             <section className="nt-card nt-rank">
-              <header className="nt-card-h">
-                <div className="t"><span className="nt-kicker">{tr('Reyting')}</span><h3>{tr('Barcha o‘yinchilar')}</h3></div>
+              <CardHead icon={Icon.Medal} tone="hot" k={tr('Reyting')} title={tr('Barcha o‘yinchilar')}>
                 <Segmented value={sortBy} onChange={setSortBy} variant="mini" ariaLabel={tr('Saralash')} options={[
                   { value: 'goals', label: tr('Gol') }, { value: 'assists', label: tr('Assist') }, { value: 'ga', label: tr('G+A') }, { value: 'games', label: tr('O‘yin') },
                 ]} />
-              </header>
+              </CardHead>
               <div className="nt-table" role="table" aria-label={tr('O‘yinchilar reytingi')}>
                 <div className="nt-tr head" role="row">
                   <span className="rk" role="columnheader">#</span>

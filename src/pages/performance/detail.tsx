@@ -6,8 +6,8 @@ import { apiUpdatePerformanceMatch, apiPatchPerformanceMatchState } from '@/shar
 import { useGroupRosterQuery } from '@/features/performance-table/model/use-performance-table';
 import { SearchableSelect } from '@/shared/ui/controls';
 import { notify } from '@/shared/ui/dialogs';
-import { outcome, outWord, fmtLong, scorersOf, matchEvents, toPayload, surname, sideList, matchDuration, timelineSpan, DEFAULT_DURATION } from './lib';
-import { Nb, Crest, StatusChip, LiveDot, BallGlyph, AssistGlyph, SubGlyph } from './ui';
+import { outcome, outWord, fmtLong, scorersOf, matchEvents, toPayload, surname, sideList, matchDuration, storedDuration, timelineSpan, DURATION_MAX } from './lib';
+import { CardHead, Nb, Crest, StatusChip, LiveDot, BallGlyph, AssistGlyph, SubGlyph } from './ui';
 import { tr } from './i18n';
 
 const I = Icon;
@@ -89,8 +89,9 @@ function ScoreSide({ name, ours, scorers, oppGoals = 0, right = false }) {
 
 /* ============================ TIMELINE ============================ */
 /** axis ticks for a match of `span` minutes; the half-time mark sits at half of the real duration */
-function axisTicks(span, half) {
-  const step = span <= 40 ? 5 : span <= 70 ? 10 : 15;
+const tickStep = (span) => (span <= 30 ? 5 : span <= 60 ? 10 : span <= 120 ? 15 : 30);
+export function axisTicks(span, half) {
+  const step = tickStep(span);
   const t = [];
   for (let v = 0; v < span; v += step) if (span - v >= step * 0.5 || v === 0) t.push(v);
   t.push(span);
@@ -103,7 +104,7 @@ function Timeline({ m, events }) {
   const timed = events.filter((e) => e.min != null);
   const span = timelineSpan(m);
   const duration = matchDuration(m);
-  const half = Math.round((m.status === 'live' ? DEFAULT_DURATION : duration) / 2);
+  const half = Math.round(duration / 2);
   const pos = (v) => Math.max(0, Math.min(100, (v / span) * 100));
   // nudge markers that would overlap on the same side onto a second row
   const placed = [];
@@ -117,15 +118,18 @@ function Timeline({ m, events }) {
     });
   });
   const ticks = axisTicks(span, half);
+  // half time on the regular grid (40' → 20') keeps its number; otherwise it reads "TA"
+  const htOnGrid = half % tickStep(span) === 0;
   const liveAt = m.status === 'live' && m.live_minute != null ? pos(m.live_minute) : null;
   const awayName = m.away_name || tr('Raqib');
-  const known = m.status === 'finished' && m.live_minute > 0;
+  const known = storedDuration(m) != null;
 
   return (
     <section className="nt-card nt-tl">
       <header className="nt-card-h">
-        <div className="t"><span className="nt-kicker">{tr('Xronologiya')}</span><h3 className="nt-tab">{tr('0–{n}’ daqiqa', { n: span })}</h3>
-          {known && <span className="nt-tl-dur nt-tab"><I.Timer size={13} /> {tr('O‘yin {n} daqiqa davom etgan', { n: duration })}</span>}</div>
+        <div className="nt-ch"><span className="nt-ch-ic blue" aria-hidden="true"><I.Timer size={18} weight="duotone" /></span>
+        <div className="t"><span className="nt-kicker">{tr('Xronologiya')}</span><h3 className="nt-tab" data-testid="tl-span">{tr('0–{n}’ daqiqa', { n: span })}</h3>
+          <span className={'nt-tl-dur nt-tab' + (known ? '' : ' def')} data-testid="tl-duration"><I.Timer size={13} /> {known ? tr('O‘yin davomiyligi: {n} daqiqa', { n: duration }) : tr('Davomiylik kiritilmagan — 90 daqiqa deb olindi')}</span></div></div>
         <div className="nt-legend"><span><BallGlyph size={13} /> {tr('gol')}</span><span><SubGlyph size={13} /> {tr('almashtirish')}</span></div>
       </header>
       <div className="nt-tl-stage">
@@ -133,7 +137,7 @@ function Timeline({ m, events }) {
         <div className="nt-tl-band">
           <div className="nt-tl-axis">
             {liveAt != null && <span className="live" style={{ width: liveAt + '%' }} />}
-            {ticks.map((t) => <span key={t} className={'tick' + (t === half ? ' ht' : '')} style={{ left: pos(t) + '%' }}><em>{t === half ? tr('TA') : t + '’'}</em></span>)}
+            {ticks.map((t) => <span key={t} className={'tick' + (t === half ? ' ht' : '')} style={{ left: pos(t) + '%' }}><em title={t === half ? tr('Tanaffus') : undefined}>{t === half && !htOnGrid ? tr('TA') : t + '’'}</em></span>)}
           </div>
           {placed.map((e) => (
             <button key={e.key} type="button" className={'nt-tl-mk ' + e.side + ' ' + e.type + ' r' + e.row + (e.p < 10 ? ' le' : e.p > 90 ? ' re' : '')}
@@ -179,7 +183,7 @@ function LineupCard({ m }) {
   };
   return (
     <section className={'nt-card nt-lu' + (withData.length > 1 ? ' two' : '')}>
-      <header className="nt-card-h"><div className="t"><span className="nt-kicker">{tr('Tarkib')}</span><h3>{tr('O‘yin tarkibi')}</h3></div></header>
+      <CardHead icon={I.Users} tone="green" k={tr('Tarkib')} title={tr('O‘yin tarkibi')} />
       <div className="nt-lu-body">
         {withData.map((t) => (
           <div className="nt-lu-team" key={t.gid}>
@@ -201,7 +205,7 @@ function EventList({ m, events }) {
   const untimed = events.some((e) => e.min == null);
   return (
     <section className="nt-card nt-events">
-      <header className="nt-card-h"><div className="t"><span className="nt-kicker">{tr('Voqealar')}</span><h3>{tr('O‘yin bayoni')}</h3></div></header>
+      <CardHead icon={I.ListChecks} tone="hot" k={tr('Voqealar')} title={tr('O‘yin bayoni')} />
       <ol className="nt-ev">
         {events.map((e, i) => (
           <li key={e.key} className={'nt-ev-row ' + e.side + ' ' + e.type} style={{ '--i': i }}>
@@ -232,7 +236,7 @@ function MatchStats({ m, homeId, awayId }) {
   ];
   return (
     <section className="nt-card nt-cmp">
-      <header className="nt-card-h"><div className="t"><span className="nt-kicker">{tr('Taqqoslash')}</span><h3>{tr('O‘yin ko‘rsatkichlari')}</h3></div></header>
+      <CardHead icon={I.ChartBar} tone="violet" k={tr('Taqqoslash')} title={tr('O‘yin ko‘rsatkichlari')} />
       <div className="nt-cmp-head">
         <span><Crest name={m.home_group_name} ours size="xs" /> <b title={m.home_group_name}>{m.home_group_name}</b></span>
         <span><b title={m.away_name}>{m.away_name}</b> <Crest name={m.away_name} ours size="xs" /></span>
@@ -281,7 +285,7 @@ function StartLive({ m, onChanged }) {
  *    queued or in flight (after the queue drains we refetch once).
  */
 export function useLiveSync(m, onChanged, api = { patch: apiPatchPerformanceMatchState, put: apiUpdatePerformanceMatch }) {
-  const fromServer = () => ({ minute: m.live_minute ?? 0, home: m.home_score ?? 0, away: m.away_score ?? 0 });
+  const fromServer = () => ({ minute: m.live_minute ?? 0, home: m.home_score ?? 0, away: m.away_score ?? 0, duration: storedDuration(m) });
   const [st, setSt] = React.useState(fromServer);
   const stRef = React.useRef(st);
   const baseRef = React.useRef(toPayload(m));       // latest full payload we know of (for PUTs)
@@ -325,21 +329,26 @@ export function useLiveSync(m, onChanged, api = { patch: apiPatchPerformanceMatc
   function put(mutate) {
     const p = JSON.parse(JSON.stringify(baseRef.current));
     mutate(p);
-    p.live_minute = stRef.current.minute; p.home_score = stRef.current.home; p.away_score = stRef.current.away;
+    p.live_minute = stRef.current.minute; p.home_score = stRef.current.home; p.away_score = stRef.current.away; p.duration_minutes = stRef.current.duration;
     baseRef.current = p;
     queue.current.push({ kind: 'put', payload: p });
     run();
   }
 
-  function setMinute(v) { const n = Math.max(0, Math.min(130, v)); setLocal({ minute: n }); baseRef.current.live_minute = n; patch({ live_minute: n }); }
+  function setMinute(v) { const n = Math.max(0, Math.min(DURATION_MAX, v)); setLocal({ minute: n }); baseRef.current.live_minute = n; patch({ live_minute: n }); }
   function setScore(side, v) {
     const n = Math.max(0, v);
     setLocal(side === 'h' ? { home: n } : { away: n });
     baseRef.current[side === 'h' ? 'home_score' : 'away_score'] = n;
     patch(side === 'h' ? { home_score: n } : { away_score: n });
   }
+  function setDuration(v) {
+    const n = Math.max(1, Math.min(DURATION_MAX, Math.round(v)));
+    setLocal({ duration: n }); baseRef.current.duration_minutes = n; patch({ duration_minutes: n });
+  }
   return {
-    st, phase, setMinute, setScore,
+    st, phase, setMinute, setScore, setDuration,
+    bumpDuration: (d) => setDuration((stRef.current.duration ?? matchDuration(m)) + d),
     bumpMinute: (d) => setMinute(stRef.current.minute + d),
     bumpScore: (side, d) => setScore(side, (side === 'h' ? stRef.current.home : stRef.current.away) + d),
     addGoal(side, studentId, assistId) {
@@ -354,8 +363,13 @@ export function useLiveSync(m, onChanged, api = { patch: apiPatchPerformanceMatc
         if (!p.participations.some((pp) => pp.student_id === Number(inId))) p.participations = [...p.participations, { student_id: Number(inId), status: 'sub' }];
       });
     },
-    // the final minute becomes the match length (the API has no duration field)
-    finish: () => patch({ status: 'finished', live_minute: stRef.current.minute }),
+    // a match with no length yet gets the minute it ended at as its duration
+    finish: () => {
+      const { minute, duration } = stRef.current;
+      const data = { status: 'finished', live_minute: minute };
+      if (duration == null && minute >= 1) { data.duration_minutes = Math.min(DURATION_MAX, minute); setLocal({ duration: data.duration_minutes }); }
+      patch(data);
+    },
   };
 }
 
@@ -363,6 +377,7 @@ function LiveDesk({ m, onChanged }) {
   const live = useLiveSync(m, onChanged);
   const { st, phase } = live;
   const minute = st.minute;
+  const dur = st.duration ?? matchDuration(m);
   const [pick, setPick] = React.useState(null);   // {kind:'goal'|'sub', side:'h'|'a'}
 
   const homeId = m.home_group_id, awayId = m.away_group_id;
@@ -433,7 +448,14 @@ function LiveDesk({ m, onChanged }) {
             <b className="v nt-tab" data-testid="live-minute">{minute}’</b>
             <button type="button" className="nt-step" onClick={() => live.bumpMinute(1)} aria-label={tr('Bir daqiqa oshirish')}>+</button>
           </div>
-          <div className="prog" aria-hidden="true"><span style={{ '--w': Math.min(1, minute / DEFAULT_DURATION) }} /><i style={{ left: '50%' }} /></div>
+          <div className="prog" aria-hidden="true"><span style={{ '--w': Math.min(1, minute / dur) }} /><i style={{ left: '50%' }} /></div>
+          <div className="nt-desk-dur">
+            <span>{tr('Davomiyligi')}</span>
+            <button type="button" onClick={() => live.bumpDuration(-5)} disabled={dur <= 5} aria-label={tr('Davomiylikni 5 daqiqaga kamaytirish')}>−5</button>
+            <b className="nt-tab" data-testid="live-duration">{dur}’</b>
+            <button type="button" onClick={() => live.bumpDuration(5)} disabled={dur >= DURATION_MAX} aria-label={tr('Davomiylikni 5 daqiqaga oshirish')}>+5</button>
+            {st.duration == null && <em>{tr('(standart)')}</em>}
+          </div>
         </div>
         {sideBlock('a')}
       </div>

@@ -40,14 +40,17 @@ export const outWord = (o) => (o === 'W' ? tr('G‘alaba') : o === 'L' ? tr('Mag
 export const outLetter = (o) => (o === 'W' ? tr('G') : o === 'D' ? tr('D') : o === 'L' ? tr('M') : '·');
 
 /**
- * How long the match lasted. The API has no duration field, so a finished match keeps
- * its length in live_minute (the form and "O‘yinni yakunlash" write it there).
- * A live match keeps its current minute there instead, so only a finished match counts.
- * Fallback 90 when nothing was stored.
+ * How long the match lasts: `duration_minutes` from the API (1..300, may be null on
+ * matches saved before the field existed) — null/missing → 90.
  */
 export const DEFAULT_DURATION = 90;
+export const DURATION_MIN = 1;
+export const DURATION_MAX = 300;
+export const validDuration = (v) => { const n = Number(v); return v != null && v !== '' && Number.isInteger(n) && n >= DURATION_MIN && n <= DURATION_MAX; };
+/** the stored duration, or null when the match has none */
+export const storedDuration = (m) => (validDuration(m?.duration_minutes) ? Number(m.duration_minutes) : null);
 export function matchDuration(m) {
-  return m.status === 'finished' && m.live_minute != null && m.live_minute > 0 ? m.live_minute : DEFAULT_DURATION;
+  return storedDuration(m) ?? DEFAULT_DURATION;
 }
 /** Timeline axis length: the duration, stretched only if an event/live minute lies past it. */
 export function timelineSpan(m) {
@@ -93,6 +96,7 @@ export function toPayload(m) {
     away_score: m.away_score ?? 0,
     status: m.status || 'finished',
     live_minute: m.live_minute ?? null,
+    duration_minutes: storedDuration(m),
     participations: m.participations.map((p) => ({ student_id: p.student_id, status: p.status })),
     goals: m.goals.map((g) => ({ student_id: g.student_id, minute: g.minute, assist_student_id: g.assist_student_id ?? null })),
     subs: m.subs.map((s) => ({ out_student_id: s.out_student_id, in_student_id: s.in_student_id, minute: s.minute })),

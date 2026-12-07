@@ -1,7 +1,6 @@
 // @ts-nocheck
 /* Small presentational pieces shared by every "Natijalar" view. */
 import React from 'react';
-import { CountUp } from '@/shared/ui/count-up';
 import { Icon } from '@/shared/ui/icons';
 import { crestCode, outLetter, outWord, reducedMotion } from './lib';
 import { tr } from './i18n';
@@ -21,9 +20,22 @@ export function ResultMark({ o, size = 'md' }) {
   return <span className={'nt-res ' + o.toLowerCase() + ' ' + size} title={outWord(o)} aria-label={outWord(o)}>{outLetter(o)}</span>;
 }
 
-/* ---------------- animated number ---------------- */
-export function Count({ n, delay = 0, duration = 1100 }) {
-  return <CountUp value={n} delay={delay} duration={duration} format={(v) => String(Math.round(v))} />;
+/* ---------------- number: shown at once (owner feedback — the count-up read as slow/misleading) ---------------- */
+export function Count({ n }) {
+  return <span className="count-up">{String(Math.round(Number(n) || 0))}</span>;
+}
+
+/* ---------------- card header with a tinted icon tile, so each section reads on its own ---------------- */
+export function CardHead({ icon: Ic, tone = 'ink', k, title, children, titleClass = '' }) {
+  return (
+    <header className="nt-card-h">
+      <div className="nt-ch">
+        {Ic && <span className={'nt-ch-ic ' + tone} aria-hidden="true"><Ic size={18} weight="duotone" /></span>}
+        <div className="t">{k && <span className="nt-kicker">{k}</span>}<h3 className={titleClass}>{title}</h3></div>
+      </div>
+      {children}
+    </header>
+  );
 }
 
 /* ---------------- run once when the element scrolls into view ---------------- */

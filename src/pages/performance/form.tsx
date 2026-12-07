@@ -9,13 +9,13 @@ import { DateInput } from '@/shared/ui/date-picker';
 import { notify } from '@/shared/ui/dialogs';
 import { todayISO } from '@/shared/lib/format';
 import { avatarColor } from '@/shared/lib/avatar';
-import { Crest, Choice, LiveDot, BallGlyph, AssistGlyph, SubGlyph } from './ui';
-import { DEFAULT_DURATION, initials } from './lib';
+import { CardHead, Crest, Choice, LiveDot, BallGlyph, AssistGlyph, SubGlyph } from './ui';
+import { DEFAULT_DURATION, DURATION_MAX, validDuration, storedDuration, initials } from './lib';
 import { tr } from './i18n';
 
 const I = Icon;
 const digits = (v, max = 3) => String(v ?? '').replace(/\D/g, '').slice(0, max);
-const MAX_MINUTE = 130;
+const MAX_MINUTE = DURATION_MAX; // minutes may run past the set length (stoppage time) — only the API limit caps them
 const DURATION_PRESETS = [40, 50, 60, 70, 80, 90];
 
 /** hand-made number stepper (no native spinners) */
@@ -42,23 +42,29 @@ function MinuteInput({ value, onChange, max }) {
   );
 }
 
-/** "O‘yin davomiyligi" / "Joriy daqiqa": − [ 60 ] + daqiqa, plus quick presets */
-function MinutesField({ value, onChange, presets }) {
-  const n = Number(value) || 0;
-  const commit = (v) => onChange(String(Math.max(1, Math.min(MAX_MINUTE, Number(v) || 0))));
+/**
+ * "O‘yin davomiyligi" / "Joriy daqiqa": − [ 60 ] + daqiqa, plus quick presets.
+ * `optional`: the value may stay empty ('' → not set); − / + start from `placeholder`.
+ */
+function MinutesField({ value, onChange, presets, max = MAX_MINUTE, min = 1, optional = false, placeholder, label, testId }) {
+  const empty = value === '' || value == null;
+  const n = empty ? Number(placeholder) || 0 : Number(value) || 0;
+  const commit = (v) => onChange(String(Math.max(min, Math.min(max, Number(v) || 0))));
   return (
     <div className="nt-dur">
       <div className="nt-dur-step">
         <button type="button" onClick={() => commit(n - 1)} aria-label={tr('kamaytirish')}>−</button>
-        <input inputMode="numeric" value={value} onChange={(e) => onChange(digits(e.target.value))} onBlur={() => commit(value)} aria-label={tr('Daqiqa')} />
+        <input inputMode="numeric" value={value} placeholder={placeholder != null ? String(placeholder) : undefined} data-testid={testId}
+          onChange={(e) => onChange(digits(e.target.value))} onBlur={() => { if (!(optional && value === '')) commit(value); }} aria-label={label || tr('Daqiqa')} />
         <span className="u">{tr('daqiqa')}</span>
         <button type="button" onClick={() => commit(n + 1)} aria-label={tr('oshirish')}>+</button>
       </div>
       {presets && (
         <div className="nt-dur-presets" role="group" aria-label={tr('Tez tanlash')}>
           {presets.map((p) => (
-            <button key={p} type="button" className={'nt-dur-p nt-tab' + (n === p ? ' on' : '')} aria-pressed={n === p} onClick={() => onChange(String(p))}>{p}’</button>
+            <button key={p} type="button" className={'nt-dur-p nt-tab' + (!empty && n === p ? ' on' : '')} aria-pressed={!empty && n === p} onClick={() => onChange(String(p))}>{p}’</button>
           ))}
+          {optional && !empty && <button type="button" className="nt-dur-p clear" onClick={() => onChange('')}><Icon.X size={12} /> {tr('Tozalash')}</button>}
         </div>
       )}
     </div>
@@ -144,8 +150,8 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, onCance
   const [status, setStatus] = React.useState(initial ? initial.status : 'finished');
   const [homeScore, setHomeScore] = React.useState(initial ? (initial.home_score ?? 0) : 0);
   const [awayScore, setAwayScore] = React.useState(initial ? (initial.away_score ?? 0) : 0);
-  // no duration field in the API: a finished match keeps its length in live_minute
-  const [duration, setDuration] = React.useState(String(initial && initial.status === 'finished' && initial.live_minute > 0 ? initial.live_minute : DEFAULT_DURATION));
+  // duration_minutes: optional (empty → null → the timeline falls back to 90')
+  const [duration, setDuration] = React.useState(() => { const d = storedDuration(initial); return d != null ? String(d) : ''; });
   const [liveMin, setLiveMin] = React.useState(String(initial && initial.status === 'live' ? (initial.live_minute ?? 0) : 0));
   const [sostav, setSostav] = React.useState(() => {
     const o = {}; if (initial) initial.participations.forEach((p) => { o[p.student_id] = p.status; }); return o;
@@ -164,10 +170,11 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, onCance
   const groupOptions = groups.map((g) => ({ value: String(g.id), label: g.name }));
   const oppOptions = groups.filter((g) => g.id !== groupId).map((g) => ({ value: String(g.id), label: g.name }));
 
-  // goal / sub minutes can't go past the end of the match
-  const maxMin = status === 'finished' ? Math.max(1, Math.min(MAX_MINUTE, Number(duration) || DEFAULT_DURATION)) : MAX_MINUTE;
+  // a minute past the set length is allowed (stoppage time) but flagged
+  const durN = validDuration(duration) ? Number(duration) : null;
+  const maxMin = durN ?? MAX_MINUTE;
   const over = (v) => v !== '' && v != null && Number(v) > maxMin;
-  const clampMin = (v) => (v === '' || v == null ? null : Math.min(maxMin, Number(v)));
+  const clampMin = (v) => (v === '' || v == null ? null : Math.min(MAX_MINUTE, Number(v)));
 
   function setPStatus(sid, stt) { setSostav((prev) => ({ ...prev, [sid]: prev[sid] === stt ? undefined : stt })); }
 
@@ -175,13 +182,15 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, onCance
     if (!groupId) { notify.error(tr('Guruhni tanlang')); return; }
     if (type === 'ext' && !opponent.trim()) { notify.error(tr('Raqib nomini kiriting')); return; }
     if (type === 'int' && !opponentGroupId) { notify.error(tr('Ikkinchi guruhni tanlang')); return; }
+    if (duration !== '' && !validDuration(duration)) { notify.error(tr('O‘yin davomiyligi 1 dan {max} gacha daqiqa bo‘lishi kerak', { max: DURATION_MAX })); return; }
     const payload = {
       season_year: seasonYear,
       match_date: date || null,
       tour_label: tour.trim() || null,
       status,
-      // live → current minute; finished → match length (no duration field in the API)
-      live_minute: status === 'live' ? Math.min(MAX_MINUTE, Number(liveMin) || 0) : status === 'finished' ? maxMin : null,
+      // live → current minute; otherwise keep whatever the match already had
+      live_minute: status === 'live' ? Math.min(MAX_MINUTE, Number(liveMin) || 0) : status === 'scheduled' ? null : (initial?.live_minute ?? null),
+      duration_minutes: durN,
       home_score: Number(homeScore) || 0,
       away_score: Number(awayScore) || 0,
       opponent: type === 'ext' ? opponent.trim() : null,
@@ -202,7 +211,7 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, onCance
 
   const groupName = (groups.find((g) => g.id === groupId) || {}).name || tr('Biz');
   const awayLabel = type === 'int' ? ((groups.find((g) => g.id === opponentGroupId) || {}).name || tr('Ikkinchi guruh')) : (opponent || tr('Raqib'));
-  const overHint = tr('Maksimum {n}’ — o‘yin davomiyligi', { n: maxMin });
+  const overHint = tr('O‘yin davomiyligi {n}’ — qo‘shilgan vaqtmi?', { n: maxMin });
 
   return (
     <div className="nt-formpage">
@@ -227,7 +236,7 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, onCance
       </section>
 
       <section className="nt-card nt-fsec">
-        <header className="nt-card-h"><div className="t"><span className="nt-kicker">1</span><h3>{tr('O‘yin ma’lumotlari')}</h3></div></header>
+        <CardHead icon={I.Clipboard} tone="blue" k="1" title={tr('O‘yin ma’lumotlari')} />
         <div className="nt-fgrid two">
           <div className="nt-field">
             <label>{tr('O‘yin turi')}</label>
@@ -265,21 +274,27 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, onCance
             <input type="text" className="input" value={tour} onChange={(e) => setTour(e.target.value)} placeholder={tr('Tur raqami yoki bosqich')} />
           </div>
         </div>
-        {status !== 'scheduled' && (
-          <div className="nt-fgrid one">
-            <div className="nt-field">
-              <label>{status === 'finished' ? tr('O‘yin davomiyligi (daqiqa)') : tr('Joriy daqiqa')}</label>
-              {status === 'finished'
-                ? <MinutesField value={duration} onChange={setDuration} presets={DURATION_PRESETS} />
-                : <MinutesField value={liveMin} onChange={setLiveMin} />}
-              <p className="nt-field-hint">{status === 'finished' ? tr('Xronologiya shu uzunlikda chiziladi; gol va almashtirish daqiqasi undan oshmaydi.') : tr('Jonli o‘yinda hozirgi daqiqa.')}</p>
-            </div>
+        <div className={'nt-fgrid ' + (status === 'live' ? 'two' : 'one')}>
+          <div className="nt-field">
+            <label htmlFor="nt-duration">{tr('O‘yin davomiyligi (daqiqa)')}</label>
+            <MinutesField value={duration} onChange={setDuration} presets={DURATION_PRESETS} max={DURATION_MAX} optional
+              placeholder={DEFAULT_DURATION} label={tr('O‘yin davomiyligi (daqiqa)')} testId="nt-duration" />
+            <p className="nt-field-hint">{durN
+              ? tr('Xronologiya 0–{n}’ bo‘lib chiziladi.', { n: durN })
+              : tr('Bo‘sh qolsa, xronologiya 90 daqiqa deb chiziladi. 1–{max} daqiqa.', { max: DURATION_MAX })}</p>
           </div>
-        )}
+          {status === 'live' && (
+            <div className="nt-field">
+              <label>{tr('Joriy daqiqa')}</label>
+              <MinutesField value={liveMin} onChange={setLiveMin} min={0} />
+              <p className="nt-field-hint">{tr('Jonli o‘yinda hozirgi daqiqa.')}</p>
+            </div>
+          )}
+        </div>
       </section>
 
       <section className="nt-card nt-fsec">
-        <header className="nt-card-h"><div className="t"><span className="nt-kicker">2</span><h3>{tr('Tarkib')}</h3></div><span className="nt-card-note">{tr('Har bir o‘yinchi uchun holatni belgilang')}</span></header>
+        <CardHead icon={I.Users} tone="green" k="2" title={tr('Tarkib')}><span className="nt-card-note">{tr('Har bir o‘yinchi uchun holatni belgilang')}</span></CardHead>
         {rosterA.isLoading ? <div className="nt-muted">{tr('Yuklanmoqda…')}</div>
           : allPlayers.length === 0 && type !== 'int' ? <div className="nt-muted">{tr('Bu guruhda o‘quvchi topilmadi.')}</div>
           : type === 'int'
@@ -307,7 +322,7 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, onCance
                 <span className="ix" aria-hidden="true"><BallGlyph size={15} /><em className="nt-tab">{i + 1}</em></span>
                 <div className="f"><label>{tr('Gol urgan')}</label><SearchableSelect value={String(g.student_id || '')} onChange={(v) => setGoals((p) => p.map((x, j) => j === i ? { ...x, student_id: v } : x))} options={playerOptions} placeholder={tr('O‘yinchini tanlang')} /></div>
                 <div className="f"><label><AssistGlyph size={12} /> {tr('Assist')}</label><SearchableSelect value={String(g.assist_student_id || '')} onChange={(v) => setGoals((p) => p.map((x, j) => j === i ? { ...x, assist_student_id: v } : x))} options={[{ value: '', label: tr('Assist yo‘q') }, ...playerOptions.filter((o) => o.value !== String(g.student_id))]} placeholder={tr('Ixtiyoriy')} /></div>
-                <div className="f mi" title={over(g.minute) ? overHint : undefined}><label>{tr('Daqiqa')}</label><MinuteInput max={maxMin} value={g.minute} onChange={(v) => setGoals((p) => p.map((x, j) => j === i ? { ...x, minute: v } : x))} /></div>
+                <div className="f mi" title={over(g.minute) ? overHint : undefined}><label>{tr('Daqiqa')}</label><MinuteInput max={MAX_MINUTE} value={g.minute} onChange={(v) => setGoals((p) => p.map((x, j) => j === i ? { ...x, minute: v } : x))} /></div>
                 <button type="button" className="rm" onClick={() => setGoals((p) => p.filter((_, j) => j !== i))} aria-label={tr('O‘chirish')} title={tr('O‘chirish')}><I.X size={16} /></button>
               </div>
             ))}
@@ -328,7 +343,7 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, onCance
                 <span className="ix" aria-hidden="true"><SubGlyph size={15} /><em className="nt-tab">{i + 1}</em></span>
                 <div className="f out"><label><I.ArrowRight size={12} weight="bold" style={{ transform: 'rotate(90deg)' }} /> {tr('Chiqdi')}</label><SearchableSelect value={String(s.out_student_id || '')} onChange={(v) => setSubs((p) => p.map((x, j) => j === i ? { ...x, out_student_id: v } : x))} options={playerOptions.filter((o) => o.value !== String(s.in_student_id))} placeholder={tr('O‘yinchini tanlang')} /></div>
                 <div className="f in"><label><I.ArrowRight size={12} weight="bold" style={{ transform: 'rotate(-90deg)' }} /> {tr('Kirdi')}</label><SearchableSelect value={String(s.in_student_id || '')} onChange={(v) => setSubs((p) => p.map((x, j) => j === i ? { ...x, in_student_id: v } : x))} options={playerOptions.filter((o) => o.value !== String(s.out_student_id))} placeholder={tr('O‘yinchini tanlang')} /></div>
-                <div className="f mi" title={over(s.minute) ? overHint : undefined}><label>{tr('Daqiqa')}</label><MinuteInput max={maxMin} value={s.minute} onChange={(v) => setSubs((p) => p.map((x, j) => j === i ? { ...x, minute: v } : x))} /></div>
+                <div className="f mi" title={over(s.minute) ? overHint : undefined}><label>{tr('Daqiqa')}</label><MinuteInput max={MAX_MINUTE} value={s.minute} onChange={(v) => setSubs((p) => p.map((x, j) => j === i ? { ...x, minute: v } : x))} /></div>
                 <button type="button" className="rm" onClick={() => setSubs((p) => p.filter((_, j) => j !== i))} aria-label={tr('O‘chirish')} title={tr('O‘chirish')}><I.X size={16} /></button>
               </div>
             ))}
@@ -340,7 +355,7 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, onCance
       {/* sits at the very end of the form — never floats over the cards */}
       <div className="nt-fbar">
         <span className="sum"><Crest name={groupName} ours size="xs" /><b className="nt-tab">{Number(homeScore) || 0} : {Number(awayScore) || 0}</b><Crest name={awayLabel} ours={type === 'int'} size="xs" />
-          {status === 'finished' && <span className="dur nt-tab"><I.Timer size={14} /> {maxMin}’</span>}</span>
+          {durN != null && <span className="dur nt-tab"><I.Timer size={14} /> {durN}’</span>}</span>
         <span className="sp" />
         <button className="btn ghost" onClick={onCancel} disabled={saving}>{tr('Bekor')}</button>
         <button className="btn primary" onClick={save} disabled={saving}>{saving ? tr('Saqlanmoqda…') : (editing ? tr('Saqlash') : tr('Qo‘shish'))}</button>

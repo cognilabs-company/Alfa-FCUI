@@ -2,7 +2,8 @@
 /* Statistika — season KPIs, goals by month (diverging), groups table with form, top boards. */
 import React from 'react';
 import { summarize, forGroup, outcome, outWord, aggregatePeople, fmtLong, matchMonth, monthName, monthShort, initials } from './lib';
-import { Count, Ring, Crest, ResultMark } from './ui';
+import { Count, Ring, Crest, ResultMark, CardHead } from './ui';
+import { Icon } from '@/shared/ui/icons';
 import { tr } from './i18n';
 
 export function StatsView({ matches, groups }) {
@@ -48,7 +49,7 @@ export function StatsView({ matches, groups }) {
     <>
       <div className="nt-kpis">
         <article className="nt-kpi" style={{ '--i': 0 }}>
-          <div className="k">{tr('G‘alaba ulushi')}</div>
+          <div className="k"><Icon.Trophy size={15} /> {tr('G‘alaba ulushi')}</div>
           <div className="row">
             <Ring pct={winPct} size={88} stroke={3}><b className="nt-tab"><Count n={winPct} /><i>%</i></b></Ring>
             <ul className="wdl nt-tab">
@@ -60,14 +61,14 @@ export function StatsView({ matches, groups }) {
         </article>
 
         <article className="nt-kpi" style={{ '--i': 1 }}>
-          <div className="k">{tr('Gollar')}</div>
+          <div className="k"><Icon.Ball size={15} /> {tr('Gollar')}</div>
           <div className="big nt-tab"><b><Count n={sm.gf} /></b><span className="sep">:</span><b className="ga"><Count n={sm.ga} delay={120} /></b></div>
           <div className="nt-split" aria-hidden="true"><span className="f" style={{ '--w': sm.gf / gTot }} /><span className="a" style={{ '--w': sm.ga / gTot }} /></div>
           <div className="legend"><span><i className="f" />{tr('Urildi')}</span><span><i className="a" />{tr('O‘tkazildi')}</span></div>
         </article>
 
         <article className="nt-kpi" style={{ '--i': 2 }}>
-          <div className="k">{tr('Toza himoya')}</div>
+          <div className="k"><Icon.Shield size={15} /> {tr('Toza himoya')}</div>
           <div className="row">
             <Ring pct={csPct} size={88} stroke={3} tone="ink"><b className="nt-tab"><Count n={sm.cs} /></b></Ring>
             <p className="cs-tx">{tr('{p}% o‘yinda darvozaga gol o‘tkazilmagan', { p: csPct })}</p>
@@ -75,7 +76,7 @@ export function StatsView({ matches, groups }) {
         </article>
 
         <article className="nt-kpi" style={{ '--i': 3 }}>
-          <div className="k">{tr('O‘yin boshiga')}</div>
+          <div className="k"><Icon.Activity size={15} /> {tr('O‘yin boshiga')}</div>
           <dl className="avgs nt-tab">
             <div><dt>{tr('Urilgan')}</dt><dd>{avg(sm.gf)}</dd></div>
             <div><dt>{tr('O‘tkazilgan')}</dt><dd>{avg(sm.ga)}</dd></div>
@@ -87,10 +88,9 @@ export function StatsView({ matches, groups }) {
       <div className="nt-stats-grid">
         <MonthChart rows={byMonth} />
         <section className="nt-card nt-gtable">
-          <header className="nt-card-h">
-            <div className="t"><span className="nt-kicker">{tr('Reyting')}</span><h3>{tr('Guruhlar jadvali')}</h3></div>
+          <CardHead icon={Icon.Trophy} tone="hot" k={tr('Reyting')} title={tr('Guruhlar jadvali')}>
             <span className="nt-card-note">{tr('G‘alaba 3 · durang 1 ochko')}</span>
-          </header>
+          </CardHead>
           <div className="nt-gt">
             <div className="nt-gt-row head" aria-hidden="true">
               <span>#</span><span>{tr('Guruh')}</span><span className="c">{tr('O‘')}</span><span className="c">{tr('G-D-M')}</span><span className="c hide-sm">{tr('Gollar')}</span><span className="form">{tr('So‘nggi 5')}</span><span className="c">{tr('Ochko')}</span>
@@ -113,8 +113,8 @@ export function StatsView({ matches, groups }) {
       </div>
 
       <div className="nt-boards">
-        <PeopleBoard k={tr('To‘purarlar')} title={tr('Eng ko‘p gol')} people={scorers} groups={groups} unit="goal" />
-        <PeopleBoard k={tr('Assistentlar')} title={tr('Eng ko‘p assist')} people={assisters} groups={groups} unit="assist" />
+        <PeopleBoard k={tr('To‘purarlar')} title={tr('Eng ko‘p gol')} people={scorers} groups={groups} unit="goal" icon={Icon.Ball} tone="green" />
+        <PeopleBoard k={tr('Assistentlar')} title={tr('Eng ko‘p assist')} people={assisters} groups={groups} unit="assist" icon={Icon.Handshake} tone="violet" />
       </div>
     </>
   );
@@ -126,10 +126,9 @@ function MonthChart({ rows }) {
   const [hover, setHover] = React.useState(null);
   return (
     <section className="nt-card nt-mchart">
-      <header className="nt-card-h">
-        <div className="t"><span className="nt-kicker">{tr('Oylar kesimida')}</span><h3>{tr('Urilgan va o‘tkazilgan gollar')}</h3></div>
+      <CardHead icon={Icon.ChartBar} tone="blue" k={tr('Oylar kesimida')} title={tr('Urilgan va o‘tkazilgan gollar')}>
         <div className="nt-legend"><span><i className="sw f" />{tr('Urildi')}</span><span><i className="sw a" />{tr('O‘tkazildi')}</span></div>
-      </header>
+      </CardHead>
       <div className="nt-mchart-plot" style={{ '--n': rows.length }} onMouseLeave={() => setHover(null)}>
         <span className="base" aria-hidden="true" />
         {rows.map((r, i) => (
@@ -147,12 +146,12 @@ function MonthChart({ rows }) {
   );
 }
 
-function PeopleBoard({ k, title, people, groups, unit }) {
+function PeopleBoard({ k, title, people, groups, unit, icon, tone }) {
   const gname = (id) => (groups.find((g) => g.id === id) || {}).name || '';
   const max = Math.max(1, ...people.map((p) => p.n));
   return (
     <section className="nt-card nt-pboard">
-      <header className="nt-card-h"><div className="t"><span className="nt-kicker">{k}</span><h3>{title}</h3></div></header>
+      <CardHead icon={icon} tone={tone} k={k} title={title} />
       {people.length === 0
         ? <p className="nt-muted" style={{ padding: '0 22px 22px' }}>{tr('Ma’lumot yo‘q.')}</p>
         : <ol>
