@@ -10,7 +10,7 @@ import { notify } from '@/shared/ui/dialogs';
 import { todayISO } from '@/shared/lib/format';
 import { avatarColor } from '@/shared/lib/avatar';
 import { CardHead, Crest, Choice, LiveDot, BallGlyph, AssistGlyph, SubGlyph } from './ui';
-import { DEFAULT_DURATION, DURATION_MAX, validDuration, storedDuration, initials } from './lib';
+import { DEFAULT_DURATION, DURATION_MAX, validDuration, storedDuration, apiHasDuration, initials } from './lib';
 import { tr } from './i18n';
 
 const I = Icon;
@@ -138,7 +138,7 @@ function SostavBlock({ list, title, sostav, setPStatus }) {
   );
 }
 
-export function MatchForm({ groups, seasonYear, initial, defaultGroupId, onCancel, onDone }) {
+export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyDuration = false, onCancel, onDone }) {
   const editing = Boolean(initial);
   const initType = initial ? (initial.is_internal ? 'int' : 'ext') : 'ext';
   const [type, setType] = React.useState(initType);
@@ -172,6 +172,7 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, onCance
 
   // a minute past the set length is allowed (stoppage time) but flagged
   const durN = validDuration(duration) ? Number(duration) : null;
+  const legacy = initial ? !apiHasDuration(initial) : legacyDuration;
   const maxMin = durN ?? MAX_MINUTE;
   const over = (v) => v !== '' && v != null && Number(v) > maxMin;
   const clampMin = (v) => (v === '' || v == null ? null : Math.min(MAX_MINUTE, Number(v)));
@@ -189,9 +190,10 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, onCance
       tour_label: tour.trim() || null,
       status,
       // live → current minute; otherwise keep whatever the match already had
-      // finished: live_minute also carries the length, so a backend without duration_minutes
-      // (which silently ignores the unknown field) still keeps it
-      live_minute: status === 'live' ? Math.min(MAX_MINUTE, Number(liveMin) || 0) : status === 'scheduled' ? null : (durN ?? initial?.live_minute ?? null),
+      // live → current minute. Finished: keep the match's live_minute; only a backend without
+      // duration_minutes (key absent in the API) gets the length copied into live_minute.
+      live_minute: status === 'live' ? Math.min(MAX_MINUTE, Number(liveMin) || 0) : status === 'scheduled' ? null
+        : (legacy ? (durN ?? initial?.live_minute ?? null) : (initial?.live_minute ?? null)),
       duration_minutes: durN,
       home_score: Number(homeScore) || 0,
       away_score: Number(awayScore) || 0,
