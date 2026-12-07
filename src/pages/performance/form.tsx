@@ -189,7 +189,9 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, onCance
       tour_label: tour.trim() || null,
       status,
       // live → current minute; otherwise keep whatever the match already had
-      live_minute: status === 'live' ? Math.min(MAX_MINUTE, Number(liveMin) || 0) : status === 'scheduled' ? null : (initial?.live_minute ?? null),
+      // finished: live_minute also carries the length, so a backend without duration_minutes
+      // (which silently ignores the unknown field) still keeps it
+      live_minute: status === 'live' ? Math.min(MAX_MINUTE, Number(liveMin) || 0) : status === 'scheduled' ? null : (durN ?? initial?.live_minute ?? null),
       duration_minutes: durN,
       home_score: Number(homeScore) || 0,
       away_score: Number(awayScore) || 0,

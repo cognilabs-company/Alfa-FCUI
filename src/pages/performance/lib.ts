@@ -47,8 +47,18 @@ export const DEFAULT_DURATION = 90;
 export const DURATION_MIN = 1;
 export const DURATION_MAX = 300;
 export const validDuration = (v) => { const n = Number(v); return v != null && v !== '' && Number.isInteger(n) && n >= DURATION_MIN && n <= DURATION_MAX; };
-/** the stored duration, or null when the match has none */
-export const storedDuration = (m) => (validDuration(m?.duration_minutes) ? Number(m.duration_minutes) : null);
+/** does the API serve the duration_minutes field at all? (older backends omit the key entirely) */
+export const apiHasDuration = (m) => Boolean(m) && Object.prototype.hasOwnProperty.call(m, 'duration_minutes');
+/**
+ * The stored duration, or null when the match has none.
+ * Backward compatible: a backend without the field kept a finished match's length in live_minute
+ * (frontend 6cf6a97 wrote it there), so that value is used only when the key is absent.
+ */
+export function storedDuration(m) {
+  if (!m) return null;
+  if (apiHasDuration(m)) return validDuration(m.duration_minutes) ? Number(m.duration_minutes) : null;
+  return m.status === 'finished' && validDuration(m.live_minute) ? Number(m.live_minute) : null;
+}
 export function matchDuration(m) {
   return storedDuration(m) ?? DEFAULT_DURATION;
 }

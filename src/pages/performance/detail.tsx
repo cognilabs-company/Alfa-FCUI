@@ -6,7 +6,7 @@ import { apiUpdatePerformanceMatch, apiPatchPerformanceMatchState } from '@/shar
 import { useGroupRosterQuery } from '@/features/performance-table/model/use-performance-table';
 import { SearchableSelect } from '@/shared/ui/controls';
 import { notify } from '@/shared/ui/dialogs';
-import { outcome, outWord, fmtLong, scorersOf, matchEvents, toPayload, surname, sideList, matchDuration, storedDuration, timelineSpan, DURATION_MAX } from './lib';
+import { outcome, outWord, fmtLong, scorersOf, matchEvents, toPayload, surname, sideList, matchDuration, storedDuration, apiHasDuration, timelineSpan, DURATION_MAX } from './lib';
 import { CardHead, Nb, Crest, StatusChip, LiveDot, BallGlyph, AssistGlyph, SubGlyph } from './ui';
 import { tr } from './i18n';
 
@@ -449,13 +449,13 @@ function LiveDesk({ m, onChanged }) {
             <button type="button" className="nt-step" onClick={() => live.bumpMinute(1)} aria-label={tr('Bir daqiqa oshirish')}>+</button>
           </div>
           <div className="prog" aria-hidden="true"><span style={{ '--w': Math.min(1, minute / dur) }} /><i style={{ left: '50%' }} /></div>
-          <div className="nt-desk-dur">
+          {apiHasDuration(m) && <div className="nt-desk-dur">
             <span>{tr('Davomiyligi')}</span>
             <button type="button" onClick={() => live.bumpDuration(-5)} disabled={dur <= 5} aria-label={tr('Davomiylikni 5 daqiqaga kamaytirish')}>−5</button>
             <b className="nt-tab" data-testid="live-duration">{dur}’</b>
             <button type="button" onClick={() => live.bumpDuration(5)} disabled={dur >= DURATION_MAX} aria-label={tr('Davomiylikni 5 daqiqaga oshirish')}>+5</button>
             {st.duration == null && <em>{tr('(standart)')}</em>}
-          </div>
+          </div>}
         </div>
         {sideBlock('a')}
       </div>
