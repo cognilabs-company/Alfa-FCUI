@@ -17,7 +17,7 @@ import { useCoachGroupsQuery, useAllMatchesQuery } from '@/features/performance-
 import { SearchableSelect } from '@/shared/ui/controls';
 import { notify, confirmDialog } from '@/shared/ui/dialogs';
 import { useQueryClient } from '@tanstack/react-query';
-import { hasData, summarize, inPeriod, inGroup } from './lib';
+import { hasData, summarize, inPeriod, inGroup, apiHasDuration } from './lib';
 import { Count, Segmented, LiveDot, Crest } from './ui';
 import { tr, useNtLang } from './i18n';
 import { FilterBar } from './filters';
@@ -89,6 +89,7 @@ export function PerformanceTable() {
     return <div className="nt-page" ref={rootRef}>
       <MatchForm groups={groups} seasonYear={seasonYear} initial={form.mode === 'edit' ? form.match : null}
         defaultGroupId={gid || groups[0]?.id}
+        legacyDuration={(allQuery.data || []).length > 0 && !(allQuery.data || []).some(apiHasDuration)}
         onCancel={() => setForm(null)}
         onDone={() => { setForm(null); refetchAll(); }} />
     </div>;

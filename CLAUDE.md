@@ -26,4 +26,4 @@ React 18 + Vite 5 SPA (JS-style TSX, most files `// @ts-nocheck`), TanStack Quer
 - Every UI value must come from the API; no invented data.
 
 ## Open assumptions
-- `duration_minutes` exists only in the local backend (not yet in prod, as of 2026-12-07). Prod's pydantic models ignore unknown fields (no 4xx). Compat shim in `lib.storedDuration`: if the key is absent, a finished match's `live_minute` is its length (how 6cf6a97 stored it); the form also writes the length into `live_minute` for finished matches; the live-desk duration control is hidden. Remove the shim once the backend is deployed and data migrated.
+- `duration_minutes` is live in prod since 2026-12-07 (backend confirmed: always returned, `null` on PUT = clear, accepted by PATCH /state, finished matches backfilled from `live_minute`). The legacy shim (key absent → `live_minute` is the length; form copies the length into `live_minute`; live ±5 hidden) stays only as a fallback for an older backend — safe to delete later.
