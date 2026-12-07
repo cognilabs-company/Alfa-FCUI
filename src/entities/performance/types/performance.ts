@@ -66,6 +66,8 @@ export interface Match {
   away_score: number | null;
   status: MatchStatus;
   live_minute: number | null;
+  /** match length in minutes (1..300); null on matches saved before the field existed → 90 */
+  duration_minutes?: number | null;
   participations: MatchParticipation[];
   goals: MatchGoal[];
   subs: MatchSub[];
