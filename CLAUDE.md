@@ -6,6 +6,10 @@ React 18 + Vite 5 SPA (JS-style TSX, most files `// @ts-nocheck`), TanStack Quer
 - `npm run dev` — Vite dev server; `/api/*` is proxied to `https://api.alpha.cognilabs.org` (production!). For local checks mock the API (Playwright `page.route`) instead of hitting prod.
 - `npm run build` — production build (use `npx vite build --outDir /tmp/x` to check without touching `dist/`).
 
+## Deploy
+- Vercel (team `abdurahmons-projects-dc63e451`, GitHub integration — the local `vercel` CLI account has no access). Push to `master` → Production at https://alpha.cognilabs.org; any other branch → Preview only. Ship = PR into `master` + merge (e.g. PR #7). Check: `gh api repos/cognilabs-company/Alfa-FCUI/deployments`.
+- Prod OpenAPI: `https://api.alpha.cognilabs.org/openapi.json` (public, GET) — check request schemas there before sending new fields.
+
 ## Structure (feature-sliced)
 - `src/app` shell/config · `src/pages/<page>` screens · `src/features`, `src/entities` (types + API calls) · `src/shared` (api client, i18n, ui kit, styles) · `src/widgets` layout.
 - API helpers: `src/shared/api/*.ts` (`apiFetch`), entity fetchers in `src/entities/*/api`.
