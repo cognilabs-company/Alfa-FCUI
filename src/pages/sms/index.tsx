@@ -5,10 +5,11 @@ import { useT } from '@/shared/i18n/lang';
 import { PageIcon } from '@/shared/ui/page-head';
 import { SearchableSelect } from '@/shared/ui/controls';
 import { confirmDialog, notify } from '@/shared/ui/dialogs';
-import { fmt } from '@/shared/lib/format';
+import { fmt, fmtDateTime } from '@/shared/lib/format';
 import {
-  apiGetSmsStatus, apiUpdateSmsSettings, apiPreviewDebtReminders, apiSendDebtReminders,
+  apiGetSmsStatus, apiUpdateSmsSettings, apiPreviewDebtReminders, apiSendDebtReminders, apiRefreshSmsBalance,
 } from '@/shared/api/notifications';
+import { SmsLogCard } from './log';
 
 const SCENARIOS = ['before_due', 'overdue', 'next_month'];
 
@@ -29,6 +30,8 @@ export function SmsScreen() {
   const [selected, setSelected] = React.useState(() => new Set());
   const [sending, setSending] = React.useState(false);
   const [result, setResult] = React.useState(null);
+  const [logVersion, setLogVersion] = React.useState(0);
+  const [balanceBusy, setBalanceBusy] = React.useState(false);
 
   React.useEffect(() => {
     apiGetSmsStatus()
@@ -90,12 +93,28 @@ export function SmsScreen() {
       const r = await apiSendDebtReminders({ scenario, student_ids: ids, confirm: true });
       const d = r?.data || {};
       setResult(d);
+      // the server re-reads the Eskiz balance after every batch
+      if (d.balance != null) setStatus(s => ({ ...s, balance: d.balance, checked_at: new Date().toISOString() }));
+      if (d.gateway_error) notify.error(d.gateway_error);
+      setLogVersion(v => v + 1);
       if (!d.dry_run) notify.success(t('sms_sent_result').replace('{sent}', d.sent).replace('{failed}', d.failed));
       setSelected(new Set());
     } catch (e) {
       notify.error(e.message);
     } finally {
       setSending(false);
+    }
+  }
+
+  async function refreshBalance() {
+    setBalanceBusy(true);
+    try {
+      const r = await apiRefreshSmsBalance();
+      setStatus(s => ({ ...s, ...(r?.data || {}) }));
+    } catch (e) {
+      notify.error(e.message);
+    } finally {
+      setBalanceBusy(false);
     }
   }
 
@@ -110,6 +129,20 @@ export function SmsScreen() {
           <h1 className="page-title">{t('sms_title')}</h1>
           <div className="page-sub">{t('sms_sub')}</div>
         </div>
+        {status && 'balance' in status && (
+          <div className="page-actions">
+            <div className="sms-balance">
+              <I.Wallet size={18}/>
+              <div>
+                <b className="money">{status.balance == null ? '—' : `${fmt.format(Math.round(status.balance))} ${t('currency')}`}</b>
+                <small>{status.checked_at ? t('sms_balance_at').replace('{at}', fmtDateTime(status.checked_at)) : t('sms_balance_label')}</small>
+              </div>
+              <button type="button" className="icon-btn" onClick={refreshBalance} disabled={balanceBusy} title={t('sms_balance_refresh')} aria-label={t('sms_balance_refresh')}>
+                <I.RefreshCw size={15}/>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {unavailable && (
@@ -242,6 +275,8 @@ export function SmsScreen() {
           </div>
         )}
       </div>
+
+      <SmsLogCard version={logVersion}/>
     </div>
   );
 }

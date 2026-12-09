@@ -20,3 +20,12 @@ export async function apiPreviewDebtReminders(params = {}) {
 export async function apiSendDebtReminders(data) {
   return apiFetch('/notifications/debt-reminders/send', { method: 'POST', body: JSON.stringify(data) });
 }
+
+export async function apiRefreshSmsBalance() {
+  return apiFetch('/notifications/sms/balance/refresh', { method: 'POST' });
+}
+
+export async function apiGetSmsLog(params = {}) {
+  const q = buildQuery(params, ['limit', 'offset', 'kind', 'status']);
+  return apiFetch(`/notifications/sms/log${q ? '?' + q : ''}`);
+}
