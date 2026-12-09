@@ -1092,3 +1092,34 @@ span.mini { display: inline-grid; place-items: center; width: 26px; height: 26px
 .nt-flash { animation: nt-flash 0.9s ease-out 3; outline: 2px solid var(--danger); outline-offset: 3px; border-radius: var(--radius-lg); }
 /* "Ko'rish" targets clear the sticky top bar and the bottom save bar */
 .nt-formpage .nt-evrow, .nt-formpage .nt-fscore, .nt-formpage .nt-evcard, .nt-formpage .nt-fsec { scroll-margin: 96px 0 190px; }
+
+/* ---------------- lineup accordion (one per group) ---------------- */
+.nt-acc { padding: 0 !important; overflow: hidden; }
+.nt-acc-h { width: 100%; margin: 0 !important; padding: 14px 16px; border: 0; background: none; text-align: left; cursor: pointer; color: inherit; font: inherit;
+  border-radius: var(--radius); transition: background 120ms var(--ease); }
+.nt-acc-h:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.nt-acc-h:focus-visible { outline: none; box-shadow: inset var(--ring); }
+.nt-acc-chev { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin-left: auto; border-radius: 50%; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text-2); transition: transform 220ms var(--ease); }
+.nt-acc.open .nt-acc-chev { transform: rotate(180deg); }
+.nt-acc-h .nt-sost-cnt { margin-left: auto; }
+.nt-acc-err { flex: none; color: var(--danger); display: inline-grid; place-items: center; }
+.nt-acc.forced { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)) !important; }
+.nt-acc.forced .nt-acc-h { cursor: default; }
+.nt-sost-cnt .c.n i { background: var(--border-strong); }
+.nt-acc-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 260ms var(--ease); }
+.nt-acc.open .nt-acc-body { grid-template-rows: 1fr; }
+.nt-acc-inner { min-height: 0; overflow: hidden; padding: 0 16px; }
+.nt-acc.open .nt-acc-inner { padding: 0 16px 16px; }
+.nt-acc-all { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 999px;
+  background: var(--surface); color: var(--text-2); font: 700 12.5px/1 var(--font-sans); cursor: pointer; }
+.nt-acc-all:hover { border-color: var(--text); color: var(--text); }
+.nt-acc-all svg { transition: transform 200ms var(--ease); }
+@media (max-width: 720px) {
+  .nt-acc-h { padding: 12px; flex-wrap: wrap; }
+  .nt-acc-h .t { flex: 1 1 0; }
+  .nt-acc-h .nt-sost-cnt { order: 5; flex-basis: 100%; margin-left: 0; }
+  .nt-acc-chev { order: 4; }
+  .nt-acc-inner, .nt-acc.open .nt-acc-inner { padding-left: 12px; padding-right: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .nt-acc-body, .nt-acc-chev { transition: none; } }

@@ -79,27 +79,31 @@ const PSTATES = [
 ];
 
 /* one team's lineup: counters + search + full 3-column card grid (no inner scroll) */
-function SostavBlock({ list, title, sostav, setPStatus }) {
+function SostavBlock({ list, title, sostav, setPStatus, open, onToggle, forced = false, bodyId }) {
   const [q, setQ] = React.useState('');
   const term = q.trim().toLowerCase();
   const filtered = term ? list.filter((r) => String(r.student_name || '').toLowerCase().includes(term)) : list;
-  const counts = list.reduce((a, r) => { const s = sostav[r.student_id]; if (s) a[s] = (a[s] || 0) + 1; return a; }, {});
+  const counts = list.reduce((a, r) => { const s = sostav[r.student_id]; a[s || 'none'] = (a[s || 'none'] || 0) + 1; return a; }, {});
   const cnt = (
     <span className="nt-sost-cnt nt-tab">
       <span className="c s"><i />{tr('{n} asosiy', { n: counts.start || 0 })}</span>
       <span className="c z"><i />{tr('{n} zaxira', { n: counts.sub || 0 })}</span>
       <span className="c x"><i />{tr('{n} o‘ynamadi', { n: counts.out || 0 })}</span>
+      {counts.none > 0 && <span className="c n"><i />{tr('{n} belgilanmagan', { n: counts.none })}</span>}
     </span>
   );
   return (
-    <div className={'nt-sost' + (title ? ' titled' : '')}>
-      {title
-        ? <div className="nt-sost-h">
-            <Crest name={title} ours size="md" />
-            <div className="t"><b title={title}>{title}</b><span>{tr('{n} o‘quvchi', { n: list.length })}</span></div>
-            {cnt}
-          </div>
-        : <div className="nt-sost-h plain">{cnt}</div>}
+    <div className={'nt-sost titled nt-acc' + (open ? ' open' : '') + (forced ? ' forced' : '')}>
+      <button type="button" className="nt-sost-h nt-acc-h" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}
+        title={forced ? tr('Bu guruhda xato bor — tuzatilmaguncha ochiq turadi') : undefined}>
+        <Crest name={title} ours size="md" />
+        <span className="t"><b title={title}>{title}</b><span>{tr('{n} o‘quvchi', { n: list.length })}</span></span>
+        {cnt}
+        {forced && <span className="nt-acc-err"><I.AlertTriangle size={14} weight="fill" /></span>}
+        <span className="nt-acc-chev" aria-hidden="true"><I.ChevronDown size={18} /></span>
+      </button>
+      <div className="nt-acc-body" id={bodyId} role="region" aria-label={title} inert={open ? undefined : ''}>
+        <div className="nt-acc-inner">
       {list.length > 6 && (
         <label className="nt-sost-search">
           <I.Search size={15} />
@@ -112,7 +116,7 @@ function SostavBlock({ list, title, sostav, setPStatus }) {
           const cur = PSTATES.find((x) => x.k === s);
           const CurIc = cur ? cur.Ic : I.Dashed;
           return (
-            <div className={'mark-card nt-pcard ' + (cur ? cur.cls : 'unmarked')} key={r.student_id}>
+            <div className={'mark-card nt-pcard ' + (cur ? cur.cls : 'unmarked')} key={r.student_id} data-pid={r.student_id}>
               <div className="mark-head">
                 <div className="avatar" style={{ background: avatarColor(r.student_id), width: 36, height: 36, borderRadius: 'var(--radius-sm)' }}>{initials(r.student_name)}</div>
                 <div className="meta"><span className="name" title={r.student_name}>{r.student_name}</span></div>
@@ -134,6 +138,8 @@ function SostavBlock({ list, title, sostav, setPStatus }) {
         })}
       </div>
       {filtered.length === 0 && <div className="nt-muted" style={{ padding: '6px 2px' }}>{tr('Topilmadi')}</div>}
+        </div>
+      </div>
     </div>
   );
 }
@@ -356,7 +362,7 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
     const wentOff = {}, cameOn = new Set();
     keyed.forEach(({ x }) => {
       const n = x.n, o = String(x.out_student_id || ''), inn = String(x.in_student_id || '');
-      const add = (msg) => out.push({ msg, at: x.uid, kind: 'sub' });
+      const add = (msg, player) => out.push({ msg, at: x.uid, kind: 'sub', player });
       if (!o && !inn) { if (x.minute !== '') add(tr('{n}-almashtirish: o‘yinchilar tanlanmagan', { n })); return; }
       if (!o) { add(tr('{n}-almashtirish: kim maydondan chiqqanini tanlang', { n })); return; }
       if (!inn) { add(tr('{n}-almashtirish: kim maydonga kirganini tanlang', { n })); return; }
@@ -367,17 +373,17 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
       // who goes off
       if (!onPitch.has(o)) {
         if (wentOff[o] !== undefined) add(tr('{n}-almashtirish: {name} allaqachon maydondan chiqqan', { n, name: nameOf(o) }));
-        else if (so === 'sub') add(tr('{n}-almashtirish: {name} zaxirada — hali maydonga kirmagan', { n, name: nameOf(o) }));
-        else if (so === 'out') add(tr('{n}-almashtirish: {name} “O‘ynamadi” deb belgilangan', { n, name: nameOf(o) }));
-        else add(tr('{n}-almashtirish: {name} holati belgilanmagan', { n, name: nameOf(o) }));
+        else if (so === 'sub') add(tr('{n}-almashtirish: {name} zaxirada — hali maydonga kirmagan', { n, name: nameOf(o) }), o);
+        else if (so === 'out') add(tr('{n}-almashtirish: {name} “O‘ynamadi” deb belgilangan', { n, name: nameOf(o) }), o);
+        else add(tr('{n}-almashtirish: {name} holati belgilanmagan', { n, name: nameOf(o) }), o);
         return;
       }
       // who comes on
       if (onPitch.has(inn)) { add(tr('{n}-almashtirish: {name} allaqachon maydonda', { n, name: nameOf(inn) })); return; }
       if (wentOff[inn] !== undefined) { add(tr('{n}-almashtirish: {name} maydondan chiqqan — qayta kira olmaydi', { n, name: nameOf(inn) })); return; }
-      if (si === 'out') { add(tr('{n}-almashtirish: {name} “O‘ynamadi” deb belgilangan — Zaxira deb belgilang', { n, name: nameOf(inn) })); return; }
-      if (!si) { add(tr('{n}-almashtirish: {name} holati belgilanmagan — Zaxira deb belgilang', { n, name: nameOf(inn) })); return; }
-      if (si === 'start') { add(tr('{n}-almashtirish: {name} Asosiy tarkibda — kiruvchi Zaxiradan bo‘lishi kerak', { n, name: nameOf(inn) })); return; }
+      if (si === 'out') { add(tr('{n}-almashtirish: {name} “O‘ynamadi” deb belgilangan — Zaxira deb belgilang', { n, name: nameOf(inn) }), inn); return; }
+      if (!si) { add(tr('{n}-almashtirish: {name} holati belgilanmagan — Zaxira deb belgilang', { n, name: nameOf(inn) }), inn); return; }
+      if (si === 'start') { add(tr('{n}-almashtirish: {name} Asosiy tarkibda — kiruvchi Zaxiradan bo‘lishi kerak', { n, name: nameOf(inn) }), inn); return; }
       onPitch.delete(o); wentOff[o] = num(x.minute);
       onPitch.add(inn); cameOn.add(inn);
     });
@@ -426,11 +432,11 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
         return; // an untouched empty row is simply dropped
       }
       if (!sideOf[String(g.student_id)]) { add(tr('{n}-gol: o‘yinchi bu o‘yin guruhlarida yo‘q (guruh yoki o‘yin turi o‘zgargan)', { n }), at); return; }
-      const sp = pitchProblem(n, g.student_id, g.minute, 'scorer'); if (sp) { add(sp, at); return; }
+      const sp = pitchProblem(n, g.student_id, g.minute, 'scorer'); if (sp) { out.push({ msg: sp, at, player: String(g.student_id) }); return; }
       if (k === GOAL && g.assist_student_id) {
         if (String(g.assist_student_id) === String(g.student_id)) add(tr('{n}-gol: assist gol urganning o‘zi bo‘lolmaydi', { n }), at);
         else if (sideOf[String(g.assist_student_id)] !== sideOf[String(g.student_id)]) add(tr('{n}-gol: assist boshqa jamoadan', { n }), at);
-        else { const ap = pitchProblem(n, g.assist_student_id, g.minute, 'assist'); if (ap) add(ap, at); }
+        else { const ap = pitchProblem(n, g.assist_student_id, g.minute, 'assist'); if (ap) out.push({ msg: ap, at, player: String(g.assist_student_id) }); }
       }
     });
     subProblems().forEach((p) => out.push(p));
@@ -509,6 +515,36 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
   const problems = attempted ? saveProblems() : [];
   // substitution rows with a problem are red right away (they don't need a save attempt to be wrong)
   const badSubs = new Map(subProblems().map((p) => [p.at, p.msg]));
+
+  /* ---- lineup accordion: one per group; remembered per match; a group with a player-status problem stays open ---- */
+  const accKey = `nt-sost-open:${seasonYear}:${initial?.id ?? 'new'}`;
+  const [openMap, setOpenMap] = React.useState(() => { try { return JSON.parse(localStorage.getItem(accKey) || '{}') || {}; } catch { return {}; } });
+  const rosterOfSide = (sd) => (sd === 'a' ? rosterBList : rosterAList);
+  // default: a new match opens; a saved one opens only where someone still has no status (based on the saved lineup, so it doesn't flip while marking)
+  const autoOpen = (sd) => !initial || rosterOfSide(sd).some((r) => !initial.participations.some((p) => p.student_id === r.student_id && p.status));
+  const statusTrouble = new Set([...saveProblems().filter((p) => p.player).map((p) => sideOf[String(p.player)])].filter(Boolean)); // live, not only after a save attempt
+  const isOpen = (sd) => statusTrouble.has(sd) || (openMap[sd] ?? autoOpen(sd));
+  function setSideOpen(sd, v) {
+    setOpenMap((prev) => { const nx = { ...prev, [sd]: v }; try { localStorage.setItem(accKey, JSON.stringify(nx)); } catch { /* ignore */ } return nx; });
+  }
+  const sidesShown = type === 'int' && opponentGroupId ? ['h', 'a'] : ['h'];
+  const anyOpen = sidesShown.some(isOpen);
+  const accProps = (sd) => ({
+    open: isOpen(sd), forced: statusTrouble.has(sd), bodyId: 'nt-sost-body-' + sd,
+    onToggle: () => { if (!statusTrouble.has(sd)) setSideOpen(sd, !isOpen(sd)); },
+  });
+  /** open the player's group, then scroll to their card and flash it */
+  function revealPlayer(id) {
+    const sd = sideOf[String(id)];
+    if (sd) setSideOpen(sd, true);
+    setTimeout(() => {
+      const el = document.querySelector(`.nt-formpage [data-pid="${id}"]`);
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.classList.remove('nt-flash'); void el.offsetWidth; el.classList.add('nt-flash');
+      setTimeout(() => el.classList.remove('nt-flash'), 2600);
+    }, 380);
+  }
 
   return (
     <div className="nt-formpage">
@@ -608,18 +644,25 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
       </section>
 
       <section className="nt-card nt-fsec">
-        <CardHead icon={I.Users} tone="green" k="2" title={tr('Tarkib')}><span className="nt-card-note">{tr('Har bir o‘yinchi uchun holatni belgilang')}</span></CardHead>
+        <CardHead icon={I.Users} tone="green" k="2" title={tr('Tarkib')}>
+          <span className="nt-card-note">{tr('Har bir o‘yinchi uchun holatni belgilang')}</span>
+          {allPlayers.length > 0 && (
+            <button type="button" className="nt-acc-all" data-testid="acc-all" onClick={() => sidesShown.forEach((sd) => setSideOpen(sd, !anyOpen))}>
+              <I.ChevronDown size={15} style={{ transform: anyOpen ? 'rotate(180deg)' : 'none' }} /> {anyOpen ? tr('Hammasini yig‘ish') : tr('Hammasini yoyish')}
+            </button>
+          )}
+        </CardHead>
         {rosterA.isLoading ? <div className="nt-muted">{tr('Yuklanmoqda…')}</div>
           : allPlayers.length === 0 && type !== 'int' ? <div className="nt-muted">{tr('Bu guruhda o‘quvchi topilmadi.')}</div>
           : type === 'int'
             ? <div className="nt-sost-blocks">
-                <SostavBlock list={rosterAList} title={groupName} sostav={sostav} setPStatus={setPStatus} />
+                <SostavBlock list={rosterAList} title={groupName} sostav={sostav} setPStatus={setPStatus} {...accProps('h')} />
                 {opponentGroupId
                   ? (rosterB.isLoading ? <div className="nt-muted">{tr('Yuklanmoqda…')}</div>
-                    : <SostavBlock list={rosterBList} title={awayLabel} sostav={sostav} setPStatus={setPStatus} />)
+                    : <SostavBlock list={rosterBList} title={awayLabel} sostav={sostav} setPStatus={setPStatus} {...accProps('a')} />)
                   : <div className="nt-sost-pick"><I.Users size={18} /> {tr('Ikkinchi guruhni tanlang — uning tarkibi shu yerda chiqadi.')}</div>}
               </div>
-            : <div className="nt-sost-blocks"><SostavBlock list={rosterAList} title={null} sostav={sostav} setPStatus={setPStatus} /></div>}
+            : <div className="nt-sost-blocks"><SostavBlock list={rosterAList} title={groupName} sostav={sostav} setPStatus={setPStatus} {...accProps('h')} /></div>}
       </section>
 
       <div className="nt-fsplit">
@@ -729,6 +772,7 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
                 <li key={i}>
                   <span className="dot" />
                   <span className="t">{p.msg}</span>
+                  {p.player && <button type="button" data-testid="err-lineup" onClick={() => { setErrModal(null); revealPlayer(p.player); }}>{tr('Tarkibda')}</button>}
                   {p.at && <button type="button" onClick={() => { setErrModal(null); setTimeout(() => reveal(p.at), 60); }}>{tr('Ko‘rish')}</button>}
                 </li>
               ))}
