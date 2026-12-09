@@ -24,6 +24,7 @@ import { AuditLogsScreen } from '@/pages/audit-logs';
 import { useTweaks, TweaksPanel, TweakSection, TweakRadio, TweakSelect } from '@/shared/ui/tweaks-panel';
 import { BrandMark } from '@/shared/ui/logo';
 import { DialogHost } from '@/shared/ui/dialogs';
+import { NewVersionBar } from '@/shared/lib/version-check';
 import { NAV_ITEMS } from '@/widgets/layout/nav-config';
 import { apiGetMe, apiLogout, getToken, setUnauthorizedHandler } from '@/shared/api';
 import { applyAppearance } from '@/shared/lib/appearance';
@@ -319,6 +320,7 @@ function AppShell() {
       )}
 
       <DialogHost/>
+      <NewVersionBar/>
       <AlphaTweaks T={T}/>
     </div>
   );

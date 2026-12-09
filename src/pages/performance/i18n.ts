@@ -369,4 +369,5 @@ const RU = {
   '{n}-almashtirish: {name} Asosiy tarkibda — kiruvchi Zaxiradan bo‘lishi kerak': 'Замена {n}: {name} в основе — выходящий должен быть из запаса',
   'Asosiy — maydonda': 'Основа — на поле',
   'Avval Zaxira deb belgilang': 'Сначала отметьте «Запас»',
+  'Tarkib hali yuklanmoqda — biroz kuting': 'Состав ещё загружается — подождите',
 };
