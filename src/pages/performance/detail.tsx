@@ -424,7 +424,13 @@ function LiveDesk({ m, onChanged, ownGoals = false }) {
     lineup(gid).forEach((p) => { nameFromPart[p.student_id] = p.student_name; });
     return rosterOf(gid)
       .filter((r) => !field.has(r.student_id) && !subbedOut.has(r.student_id))
-      .map((r) => ({ student_id: r.student_id, student_name: r.student_name || nameFromPart[r.student_id] || '—' }));
+      .map((r) => {
+        // only a bench ("Zaxira") player can come on; others are listed greyed out with the reason
+        const st = (lineup(gid).find((p) => p.student_id === r.student_id) || {}).status;
+        const pending = pendingSubs.some((x) => x.in_student_id === r.student_id);
+        const hint = pending ? null : st === 'out' ? tr('O‘ynamadi') : !st ? tr('Avval Zaxira deb belgilang') : st === 'start' ? tr('Asosiy — maydonda') : null;
+        return { student_id: r.student_id, student_name: r.student_name || nameFromPart[r.student_id] || '—', hint };
+      });
   };
 
   const sideBlock = (side) => {
@@ -545,7 +551,8 @@ function SubPick({ side, team, minute, onField, bench, onAdd, onCancel }) {
   const [out, setOut] = React.useState('');
   const [inn, setInn] = React.useState('');
   const outOpts = onField.map((p) => ({ value: String(p.student_id), label: p.student_name }));
-  const inOpts = bench.map((p) => ({ value: String(p.student_id), label: p.student_name }));
+  const inOpts = bench.map((p) => ({ value: String(p.student_id), label: p.student_name, ...(p.hint ? { disabled: true, hint: p.hint } : {}) }))
+    .sort((a, b) => Number(Boolean(a.disabled)) - Number(Boolean(b.disabled)));
   return (
     <div className="nt-pick">
       <div className="nt-pick-h"><SubGlyph size={15} /> <b className="nt-tab">{tr('Almashtirish · {m}’', { m: minute })}</b><span>{team}</span></div>
@@ -553,7 +560,7 @@ function SubPick({ side, team, minute, onField, bench, onAdd, onCancel }) {
         <div className="f"><label className="out">{tr('↓ Maydondan chiqdi')}</label><SearchableSelect value={out} onChange={setOut} options={outOpts} placeholder={tr('O‘yinchini tanlang')} /></div>
         <div className="f"><label className="in">{tr('↑ Maydonga kirdi')}</label><SearchableSelect value={inn} onChange={setInn} options={inOpts} placeholder={tr('O‘yinchini tanlang')} /></div>
       </div>
-      {inOpts.length === 0 && <div className="nt-muted">{tr('Kiritish uchun o‘yinchi yo‘q (hamma maydonda).')}</div>}
+      {!inOpts.some((o) => !o.disabled) && <div className="nt-muted">{tr('Kiritish uchun zaxira o‘yinchi yo‘q — “Tahrirlash”da o‘yinchini Zaxira deb belgilang.')}</div>}
       <div className="nt-pick-acts">
         <button className="btn ghost" onClick={onCancel}>{tr('Bekor')}</button>
         <button className="btn primary" onClick={() => onAdd(side, out, inn)} disabled={!out || !inn}><I.Check size={15} /> {tr('Almashtirish')}</button>

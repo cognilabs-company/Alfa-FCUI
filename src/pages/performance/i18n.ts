@@ -375,4 +375,12 @@ const RU = {
   'Hammasini yig‘ish': 'Свернуть все',
   'Hammasini yoyish': 'Развернуть все',
   'Tarkibda': 'В составе',
+  'Hali maydonga kirmagan': 'Ещё не выходил на поле',
+  'Maydonda emas': 'Не на поле',
+  'kirgan': 'вышел',
+  'Kiritish uchun zaxira o‘yinchi yo‘q — “Tahrirlash”da o‘yinchini Zaxira deb belgilang.': 'Нет запасных для замены — отметьте игрока «Запас» в «Редактировать».',
+  'allaqachon {m}’ da kirgan': 'уже вышел на {m}’',
+  'allaqachon kirgan': 'уже выходил',
+  '{m}’ da chiqqan': 'ушёл на {m}’',
+  'allaqachon chiqqan': 'уже ушёл',
 };
