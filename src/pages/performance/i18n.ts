@@ -370,4 +370,9 @@ const RU = {
   'Asosiy — maydonda': 'Основа — на поле',
   'Avval Zaxira deb belgilang': 'Сначала отметьте «Запас»',
   'Tarkib hali yuklanmoqda — biroz kuting': 'Состав ещё загружается — подождите',
+  '{n} belgilanmagan': '{n} без статуса',
+  'Bu guruhda xato bor — tuzatilmaguncha ochiq turadi': 'В этой группе ошибка — останется открытой, пока не исправите',
+  'Hammasini yig‘ish': 'Свернуть все',
+  'Hammasini yoyish': 'Развернуть все',
+  'Tarkibda': 'В составе',
 };
