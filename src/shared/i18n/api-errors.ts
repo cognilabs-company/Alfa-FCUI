@@ -105,6 +105,24 @@ const RULES = [
   [/^Invalid year (\d+)$/i, "Yil noto'g'ri: $1", 'Неверный год: $1'],
   [/^This endpoint has been removed$/i, "Bu funksiya o'chirilgan", 'Эта функция удалена'],
 
+  // Natijalar — match goal / lineup validation (backend 2026-12-09; ids are student ids)
+  [/^Goal (\d+): (?:the )?player (\d+) did not play.*$/i, "$1-gol: o'yinchi (ID $2) “O'ynamadi” deb belgilangan", 'Гол $1: игрок (ID $2) отмечен как «Не играл»'],
+  [/^Goal (\d+): (?:the )?player (\d+) has no lineup status.*$/i, "$1-gol: o'yinchi (ID $2) holati belgilanmagan — avval Asosiy yoki Zaxira deb belgilang", 'Гол $1: у игрока (ID $2) не отмечен статус — отметьте Основа или Запас'],
+  [/^Goal (\d+): (?:the )?bench player (\d+) (?:was not|wasn't) substituted (?:in|on).*$/i, "$1-gol: zaxiradagi o'yinchi (ID $2) almashtirib kiritilmagan", 'Гол $1: запасной игрок (ID $2) не выходил на замену'],
+  [/^Goal (\d+): (?:the )?player (\d+) came on at (\d+)['’]?,? (?:but )?(?:the )?goal (?:is )?at (\d+)['’]?.*$/i, "$1-gol: o'yinchi (ID $2) $3’ da kirgan, gol esa $4’ da", 'Гол $1: игрок (ID $2) вышел на $3’, а гол на $4’'],
+  [/^Goal (\d+): (?:the )?player (\d+) was substituted off at (\d+)['’]?,? (?:but )?(?:the )?goal (?:is )?at (\d+)['’]?.*$/i, "$1-gol: o'yinchi (ID $2) $3’ da almashtirilib chiqqan, gol esa $4’ da", 'Гол $1: игрок (ID $2) заменён на $3’, а гол на $4’'],
+  [/^Goal (\d+): (?:the )?assist cannot be the scorer.*$/i, "$1-gol: assist gol urganning o'zi bo'lolmaydi", 'Гол $1: ассистент не может быть автором гола'],
+  [/^Goal (\d+): (?:the )?assist must be from the scorer['’]?s team.*$/i, "$1-gol: assist gol urgan bilan bir jamoadan bo'lishi kerak", 'Гол $1: ассистент должен быть из команды автора гола'],
+  [/^Goal (\d+): own goals? cannot have an assist.*$/i, "$1-gol: avtogolda assist bo'lmaydi", 'Гол $1: у автогола не бывает ассиста'],
+  [/^Goal (\d+): opponent own goal is only allowed in external matches.*$/i, "$1-gol: raqib avtogoli faqat tashqi o'yinda bo'ladi", 'Гол $1: автогол соперника возможен только во внешнем матче'],
+  [/^Goal (\d+): (?:the )?(?:assist )?player (\d+) is not in this match['’]?s groups.*$/i, "$1-gol: o'yinchi (ID $2) bu o'yin guruhlarida yo'q", 'Гол $1: игрока (ID $2) нет в группах этого матча'],
+  [/^Goal (\d+): (?:the )?assist (?:player )?(\d+) did not play.*$/i, "$1-gol: assist (ID $2) “O'ynamadi” deb belgilangan", 'Гол $1: ассистент (ID $2) отмечен как «Не играл»'],
+  [/^Goal (\d+): (?:the )?assist (?:player )?(\d+) has no lineup status.*$/i, "$1-gol: assist (ID $2) holati belgilanmagan", 'Гол $1: у ассистента (ID $2) не отмечен статус'],
+  [/^Score home \((\d+)\) is lower than (?:the )?recorded goals \((\d+)\).*$/i, "Uy jamoasi hisobi ($1) kiritilgan gollar sonidan ($2) kam — hisobni oshiring yoki golni o'chiring", 'Счёт хозяев ($1) меньше числа введённых голов ($2) — увеличьте счёт или удалите гол'],
+  [/^Score away \((\d+)\) is lower than (?:the )?recorded goals \((\d+)\).*$/i, "Mehmon jamoa hisobi ($1) kiritilgan gollar sonidan ($2) kam — hisobni oshiring yoki golni o'chiring", 'Счёт гостей ($1) меньше числа введённых голов ($2) — увеличьте счёт или удалите гол'],
+  [/^Substitution (\d+): (?:the )?out and in players are required.*$/i, "$1-almashtirish: chiqqan va kirgan o'yinchini tanlang", 'Замена $1: выберите, кто ушёл и кто вышел'],
+  [/^Goal (\d+): (.+)$/i, '$1-gol: $2', 'Гол $1: $2'],
+
   // Dates / filters
   [/^At least one date field is required$/i, 'Kamida bitta sana maydoni kerak', 'Требуется хотя бы одно поле даты'],
   [/^from_date must be before or equal to to_date$/i, "Boshlanish sanasi tugash sanasidan kech bo'lmasligi kerak", 'Дата начала должна быть не позже даты окончания'],
