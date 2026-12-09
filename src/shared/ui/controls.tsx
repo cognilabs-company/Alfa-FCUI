@@ -127,11 +127,12 @@ function SelectShell({ value, selectedLabel, placeholder, onSelect, options, sho
               : String(o.value) === String(value);
             return (
               <div key={String(o.value)}
-                className={'menu-item' + (isSelected ? ' selected' : '')}
-                role="option" aria-selected={isSelected}
-                onClick={() => { onSelect(o); setOpen(false); setQ(''); }}>
+                className={'menu-item' + (isSelected ? ' selected' : '') + (o.disabled ? ' disabled' : '')}
+                role="option" aria-selected={isSelected} aria-disabled={o.disabled || undefined} title={o.disabled ? o.hint : undefined}
+                onClick={() => { if (o.disabled) return; onSelect(o); setOpen(false); setQ(''); }}>
                 {isSelected ? <I.Check size={14} /> : <span style={{ width: 14, flexShrink: 0, display: 'inline-block' }} />}
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{o.label}</span>
+                {o.disabled && o.hint && <span className="menu-item-hint">{o.hint}</span>}
               </div>
             );
           })}

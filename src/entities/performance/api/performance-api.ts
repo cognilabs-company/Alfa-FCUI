@@ -61,3 +61,14 @@ export async function getGroupPerformanceTable(groupId: string | number, seasonY
     throw err;
   }
 }
+
+// Does the API accept goal kinds (own goals)? Read once from the public OpenAPI document:
+// MatchGoalInput.kind exists only on a backend with own-goal support.
+export async function getOwnGoalSupport(): Promise<boolean> {
+  try {
+    const { data } = await http.get<any>('/openapi.json');
+    return Boolean(data?.components?.schemas?.MatchGoalInput?.properties?.kind);
+  } catch {
+    return false;
+  }
+}

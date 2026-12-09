@@ -94,6 +94,15 @@ export const inGroup = (m, gid) => !gid || m.home_group_id === gid || m.away_gro
 // Does this match have any real result data (vs an empty legacy grid column)?
 export const hasData = (m) => m.home_score != null || m.away_score != null || m.goals.length > 0 || m.participations.length > 0 || m.status === 'live';
 
+/** one goal for the API: `kind` / `group_id` are sent only for own goals, so a normal goal stays
+ *  exactly what an API without own-goal support expects */
+export function goalPayload({ kind, student_id, minute, assist_student_id, group_id }) {
+  const k = kind || GOAL;
+  if (k === OPP_OWN_GOAL) return { kind: k, student_id: null, group_id, minute, assist_student_id: null };
+  if (k === OWN_GOAL) return { kind: k, student_id, minute, assist_student_id: null };
+  return { student_id, minute, assist_student_id };
+}
+
 /** Build an API payload from a match (owner orientation — as returned by the "all" list). */
 export function toPayload(m) {
   return {
@@ -108,7 +117,7 @@ export function toPayload(m) {
     live_minute: m.live_minute ?? null,
     duration_minutes: storedDuration(m),
     participations: m.participations.map((p) => ({ student_id: p.student_id, status: p.status })),
-    goals: m.goals.map((g) => ({ student_id: g.student_id, minute: g.minute, assist_student_id: g.assist_student_id ?? null })),
+    goals: m.goals.map((g) => goalPayload({ kind: goalKind(g), student_id: g.student_id ?? null, minute: g.minute, assist_student_id: g.assist_student_id ?? null, group_id: g.group_id })),
     subs: m.subs.map((s) => ({ out_student_id: s.out_student_id, in_student_id: s.in_student_id, minute: s.minute })),
   };
 }
@@ -155,10 +164,35 @@ export const surname = (name) => String(name || '').trim().split(/\s+/)[0] || ''
 
 /* ---------------- match helpers ---------------- */
 
+/*
+ * Goal kinds (backend contract, see CLAUDE.md "Open assumptions"):
+ *   'goal'              — a normal goal by student_id, counts for the student's group;
+ *   'own_goal'          — student_id put it into their own net → counts for the OTHER side;
+ *   'opponent_own_goal' — external opponent's own goal: no student_id, counts for group_id (our side).
+ * Missing `kind` = 'goal' (older API). Only 'goal' is ever credited to a player in stats.
+ */
+export const GOAL = 'goal', OWN_GOAL = 'own_goal', OPP_OWN_GOAL = 'opponent_own_goal';
+export const goalKind = (g) => g?.kind || GOAL;
+export const isPlayerGoal = (g) => goalKind(g) === GOAL;
+/** group the goal counts for; null = the external opponent */
+export function creditGroup(m, g) {
+  if (goalKind(g) !== OWN_GOAL) return g.group_id;
+  if (g.group_id === m.home_group_id) return m.is_internal ? m.away_group_id : null;
+  return m.home_group_id;
+}
+export const goalSide = (m, g) => (creditGroup(m, g) === m.home_group_id ? 'h' : 'a');
+/** label shown instead of a scorer for own goals */
+export function goalLabel(g) {
+  const k = goalKind(g);
+  if (k === OPP_OWN_GOAL) return tr('Avtogol (raqib)');
+  if (k === OWN_GOAL) return tr('Avtogol: {name}', { name: g.student_name || '—' });
+  return g.student_name;
+}
+
 export function scorersOf(m, groupId) {
-  return m.goals.filter((g) => g.group_id === groupId)
+  return m.goals.filter((g) => creditGroup(m, g) === groupId)
     .sort((a, b) => (a.minute ?? 999) - (b.minute ?? 999))
-    .map((g) => ({ name: g.student_name, minute: g.minute, assist: g.assist_name }));
+    .map((g) => ({ name: goalLabel(g), minute: g.minute, assist: isPlayerGoal(g) ? g.assist_name : null, own: !isPlayerGoal(g) }));
 }
 
 /** cosmetic orientation: when filtered by a group that is the away side, show it first */
@@ -189,7 +223,7 @@ export function sideList(m, groupId) {
   const parts = m.participations.filter((p) => p.group_id === groupId);
   const goalsBy = {}; const assistBy = {};
   m.goals.forEach((g) => {
-    if (g.group_id !== groupId) return;
+    if (g.group_id !== groupId || !isPlayerGoal(g)) return;
     goalsBy[g.student_id] = (goalsBy[g.student_id] || 0) + 1;
     if (g.assist_student_id) assistBy[g.assist_student_id] = (assistBy[g.assist_student_id] || 0) + 1;
   });
@@ -221,6 +255,7 @@ export function summarize(list, gid) {
 export function aggregatePeople(matches, kind) {
   const map = {};
   matches.forEach((m) => m.goals.forEach((g) => {
+    if (!isPlayerGoal(g)) return; // own goals are never a player's goal / assist
     if (kind === 'goal') { const k = g.student_id; if (!map[k]) map[k] = { id: k, name: g.student_name, gid: g.group_id, n: 0 }; map[k].n++; }
     else if (g.assist_student_id) { const k = g.assist_student_id; if (!map[k]) map[k] = { id: k, name: g.assist_name || '—', gid: g.group_id, n: 0 }; map[k].n++; }
   }));
@@ -231,10 +266,12 @@ export function aggregatePeople(matches, kind) {
 export function matchEvents(m) {
   const homeId = m.home_group_id;
   const ev = [];
-  m.goals.forEach((g, i) => ev.push({ key: 'g' + i, type: 'goal', min: g.minute, side: g.group_id === homeId ? 'h' : 'a', name: g.student_name, assist: g.assist_name }));
+  m.goals.forEach((g, i) => ev.push({ key: 'g' + i, type: 'goal', min: g.minute, side: goalSide(m, g), name: goalLabel(g), assist: isPlayerGoal(g) ? g.assist_name : null, own: !isPlayerGoal(g) }));
   m.subs.forEach((s, i) => ev.push({ key: 's' + i, type: 'sub', min: s.minute, side: s.group_id === homeId ? 'h' : 'a', inn: s.in_name, out: s.out_name }));
   if (!m.is_internal) {
-    for (let i = 0; i < Math.max(0, m.away_score ?? 0); i++) ev.push({ key: 'o' + i, type: 'goal', min: null, side: 'a', name: m.away_name, opp: true });
+    // the opponent's own scorers aren't recorded; our players' own goals are already listed above
+    const ownForOpp = m.goals.filter((g) => creditGroup(m, g) == null).length;
+    for (let i = 0; i < Math.max(0, (m.away_score ?? 0) - ownForOpp); i++) ev.push({ key: 'o' + i, type: 'goal', min: null, side: 'a', name: m.away_name, opp: true });
   }
   ev.sort((a, b) => (a.min ?? 999) - (b.min ?? 999));
   return ev;
