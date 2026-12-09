@@ -68,6 +68,8 @@ export interface Match {
   live_minute: number | null;
   /** match length in minutes (1..300); null on matches saved before the field existed → 90 */
   duration_minutes?: number | null;
+  /** last server change (ISO); used to tell whether a local form draft is outdated */
+  updated_at?: string | null;
   participations: MatchParticipation[];
   goals: MatchGoal[];
   subs: MatchSub[];

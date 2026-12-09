@@ -10,7 +10,7 @@ import { notify, confirmDialog } from '@/shared/ui/dialogs';
 import { todayISO } from '@/shared/lib/format';
 import { avatarColor } from '@/shared/lib/avatar';
 import { CardHead, Crest, Choice, LiveDot, BallGlyph, AssistGlyph, SubGlyph } from './ui';
-import { DEFAULT_DURATION, DURATION_MAX, validDuration, storedDuration, apiHasDuration, initials, goalKind, goalPayload, goalSide, GOAL, OWN_GOAL, OPP_OWN_GOAL } from './lib';
+import { DEFAULT_DURATION, DURATION_MAX, validDuration, storedDuration, apiHasDuration, initials, goalKind, goalPayload, GOAL, OWN_GOAL, OPP_OWN_GOAL } from './lib';
 import { tr } from './i18n';
 
 const I = Icon;
@@ -147,7 +147,7 @@ const DRAFT_PREFIX = 'nt-match-draft:';
 const OPEN_KEY = 'nt-match-form-open';
 export const draftKeyFor = (season, id) => `${DRAFT_PREFIX}${season}:${id ?? 'new'}`;
 function readDraft(key) { try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v && v.data ? v : null; } catch { return null; } }
-function writeDraft(key, data, base) { try { localStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), base, data })); } catch { /* storage full / private mode */ } }
+function writeDraft(key, data, base, upd) { try { localStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), base, upd, data })); } catch { /* storage full / private mode */ } }
 function dropDraft(key) { try { localStorage.removeItem(key); } catch { /* ignore */ } }
 /** which form was open when the page went away (so a reload reopens it); null clears */
 function markFormOpen(season, id) {
@@ -202,8 +202,11 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
   React.useEffect(() => {
     const d = readDraft(draftKey);
     if (d && JSON.stringify(d.data) !== baseRef.current) {
-      // made from the same server data → restore; the match changed since → ask first
-      if (!d.base || d.base === baseRef.current) { applySnap(d.data); setRestored(d.savedAt || Date.now()); }
+      // made from the same server version → restore; the match changed since → ask first.
+      // updated_at (API) decides when both sides have it, else the snapshot comparison does
+      const srvUpd = initial?.updated_at ?? null;
+      const same = d.upd != null && srvUpd != null ? d.upd === srvUpd : (!d.base || d.base === baseRef.current);
+      if (same) { applySnap(d.data); setRestored(d.savedAt || Date.now()); }
       else setStale(d);
     }
     markFormOpen(seasonYear, initial?.id);
@@ -213,7 +216,7 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
   React.useEffect(() => {
     const t = setTimeout(() => {
       if (snapJson === baseRef.current) dropDraft(draftKey);
-      else if (!stale) writeDraft(draftKey, JSON.parse(snapJson), baseRef.current);
+      else if (!stale) writeDraft(draftKey, JSON.parse(snapJson), baseRef.current, initial?.updated_at ?? null);
     }, 250);
     return () => clearTimeout(t);
   }, [snapJson, draftKey, stale]);
@@ -291,13 +294,6 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
   // goals entered per side vs the scoreline (a side may have more goals than rows — untracked scorers — never fewer)
   const goalCount = goals.reduce((a, g) => { const sd = creditSide(g); if (sd) a[sd]++; return a; }, { h: 0, a: 0 });
   const scoreShort = { h: goalCount.h > (Number(homeScore) || 0), a: goalCount.a > (Number(awayScore) || 0) };
-  // a mismatch the saved match already had (older data) only warns; a new one blocks the save
-  const initShort = React.useMemo(() => {
-    if (!initial) return { h: false, a: false };
-    const c = { h: 0, a: 0 };
-    initial.goals.forEach((g) => { c[goalSide(initial, g)]++; });
-    return { h: c.h > (initial.home_score ?? 0), a: c.a > (initial.away_score ?? 0) };
-  }, [initial]);
 
   const groupOptions = groups.map((g) => ({ value: String(g.id), label: g.name }));
   const oppOptions = groups.filter((g) => g.id !== groupId).map((g) => ({ value: String(g.id), label: g.name }));
@@ -352,8 +348,8 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
     }
     if (subs.some((x) => x.in_student_id && !x.out_student_id)) return tr('Almashtirishlar: kim maydondan chiqqanini tanlang');
     if (status === 'scheduled') return null;
-    if (scoreShort.h && !initShort.h) return tr('{team}: hisob {s}, lekin {g} ta gol kiritilgan — hisobni oshiring yoki golni o‘chiring', { team: groupName, s: Number(homeScore) || 0, g: goalCount.h });
-    if (scoreShort.a && !initShort.a) return tr('{team}: hisob {s}, lekin {g} ta gol kiritilgan — hisobni oshiring yoki golni o‘chiring', { team: awayLabel, s: Number(awayScore) || 0, g: goalCount.a });
+    if (scoreShort.h) return tr('{team}: hisob {s}, lekin {g} ta gol kiritilgan — hisobni oshiring yoki golni o‘chiring', { team: groupName, s: Number(homeScore) || 0, g: goalCount.h });
+    if (scoreShort.a) return tr('{team}: hisob {s}, lekin {g} ta gol kiritilgan — hisobni oshiring yoki golni o‘chiring', { team: awayLabel, s: Number(awayScore) || 0, g: goalCount.a });
     return null;
   }
 
