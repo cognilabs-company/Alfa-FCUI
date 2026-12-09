@@ -4775,3 +4775,5 @@ button.choice { font-family: inherit; min-height: 38px; padding: 0 6px; }
 .sms-st { font-size: 12.5px; font-weight: 750; }
 .sms-st.ok { color: var(--success); }
 .sms-st.bad { color: var(--danger); }
+.sms-log-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.page-actions:has(.sms-balance) { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

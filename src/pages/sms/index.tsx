@@ -9,7 +9,7 @@ import { fmt, fmtDateTime } from '@/shared/lib/format';
 import {
   apiGetSmsStatus, apiUpdateSmsSettings, apiPreviewDebtReminders, apiSendDebtReminders, apiRefreshSmsBalance,
 } from '@/shared/api/notifications';
-import { SmsLogCard } from './log';
+import { SmsLogModal } from './log';
 
 const SCENARIOS = ['before_due', 'overdue', 'next_month'];
 
@@ -32,6 +32,7 @@ export function SmsScreen() {
   const [result, setResult] = React.useState(null);
   const [logVersion, setLogVersion] = React.useState(0);
   const [balanceBusy, setBalanceBusy] = React.useState(false);
+  const [logOpen, setLogOpen] = React.useState(false);
 
   React.useEffect(() => {
     apiGetSmsStatus()
@@ -131,6 +132,9 @@ export function SmsScreen() {
         </div>
         {status && 'balance' in status && (
           <div className="page-actions">
+            <button type="button" className="btn" onClick={() => setLogOpen(true)}>
+              <I.ListChecks size={15}/> {t('sms_log_title')}
+            </button>
             <div className="sms-balance">
               <I.Wallet size={18}/>
               <div>
@@ -276,7 +280,7 @@ export function SmsScreen() {
         )}
       </div>
 
-      <SmsLogCard version={logVersion}/>
+      <SmsLogModal open={logOpen} onClose={() => setLogOpen(false)} version={logVersion}/>
     </div>
   );
 }

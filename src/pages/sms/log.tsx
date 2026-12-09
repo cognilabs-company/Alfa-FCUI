@@ -1,16 +1,30 @@
 // @ts-nocheck
 import React from 'react';
-import { Icon } from '@/shared/ui/icons';
 import { useT } from '@/shared/i18n/lang';
 import { SearchableSelect } from '@/shared/ui/controls';
 import { Pager } from '@/shared/ui/pager';
+import { Modal } from '@/shared/ui/modal';
+import { Icon } from '@/shared/ui/icons';
 import { fmt, fmtDateTime } from '@/shared/lib/format';
 import { apiGetSmsLog } from '@/shared/api/notifications';
 
 const PAGE = 20;
 
-/** Who got which SMS (GET /notifications/sms/log), newest first. */
-export function SmsLogCard({ version }) {
+/**
+ * Who got which SMS (GET /notifications/sms/log), newest first. Opened from
+ * the button at the top of the SMS page, so the page itself stays short.
+ */
+export function SmsLogModal({ open, onClose, version }) {
+  const { t } = useT();
+  if (!open) return null;
+  return (
+    <Modal open onClose={onClose} icon={Icon.ListChecks} title={t('sms_log_title')} size="xl">
+      <SmsLogBody version={version}/>
+    </Modal>
+  );
+}
+
+function SmsLogBody({ version }) {
   const { t } = useT();
   const [kind, setKind] = React.useState('');
   const [status, setStatus] = React.useState('');
@@ -28,20 +42,17 @@ export function SmsLogCard({ version }) {
     return () => { alive = false; };
   }, [kind, status, page, version]);
 
-  if (missing) return null;
+  if (missing) return <div className="chart-empty">{t('sms_unavailable')}</div>;
   const items = data?.items || [];
   const total = data?.total || 0;
   const pages = Math.max(1, Math.ceil(total / PAGE));
   const who = (by) => !by ? '—' : by === 'scheduler' ? t('sms_log_auto') : by.replace(/^admin:/, '');
 
   return (
-    <div className="chart-card" style={{ marginTop: 14 }}>
-      <div className="chart-card-head">
-        <div style={{ minWidth: 0 }}>
-          <div className="ch-title">{t('sms_log_title')}</div>
-          <div className="ch-sub">{t('sms_log_sub').replace('{n}', total)}</div>
-        </div>
-        <div className="ch-right" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+    <div className="sms-log">
+      <div className="sms-log-bar">
+        <div className="ch-sub">{t('sms_log_sub').replace('{n}', total)}</div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <SearchableSelect value={kind} onChange={setKind} options={[
             { value: '', label: t('sms_log_all_kinds') },
             { value: 'manual', label: t('sms_kind_manual') },
