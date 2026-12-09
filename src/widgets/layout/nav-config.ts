@@ -21,6 +21,7 @@ export const NAV_ITEMS = [
     { id: 'waiting-list', labelKey: 'nav_waiting_list', icon: 'Queue', perm: 'students:view' },
     { id: 'users', labelKey: 'nav_users', icon: 'UserGear', perm: 'users:manage' },
     { id: 'audit-logs', labelKey: 'nav_audit_logs', icon: 'Shield', perm: 'settings:system:view' },
+    { id: 'sms', labelKey: 'nav_sms', icon: 'Bell', perm: 'settings:system:edit' },
     { id: 'settings', labelKey: 'nav_settings', icon: 'Settings', perm: 'settings:system:view' },
   ]},
 ];

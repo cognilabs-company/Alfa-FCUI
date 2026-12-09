@@ -21,6 +21,7 @@ import { WaitingListScreen } from '@/pages/waiting-list';
 import { ExpensesScreen } from '@/pages/expenses';
 import { PayrollScreen } from '@/pages/payroll';
 import { AuditLogsScreen } from '@/pages/audit-logs';
+import { SmsScreen } from '@/pages/sms';
 import { useTweaks, TweaksPanel, TweakSection, TweakRadio, TweakSelect } from '@/shared/ui/tweaks-panel';
 import { BrandMark } from '@/shared/ui/logo';
 import { DialogHost } from '@/shared/ui/dialogs';
@@ -224,6 +225,7 @@ function AppShell() {
   if (route === 'reports-debtors') { crumbKeys.push('nav_reports'); crumbKeys.push('rpt_debtors'); activeNav = 'reports'; }
   if (route === 'waiting-list') crumbKeys.push('nav_waiting_list');
   if (route === 'audit-logs') crumbKeys.push('nav_audit_logs');
+  if (route === 'sms') crumbKeys.push('nav_sms');
 
   // Section name shown above each page title ("O'quv jarayoni", …)
   const section = NAV_ITEMS.find(sec => sec.items.some(it => it.id === activeNav));
@@ -306,6 +308,7 @@ function AppShell() {
               canEdit={hasPerm(T.role, 'finance:expenses:edit') || permissions.some(p => (typeof p === 'string' ? p : p?.code || p?.name) === 'finance:expenses:edit')}/>
           )}
           {route === 'audit-logs' && <AuditLogsScreen/>}
+          {route === 'sms' && <SmsScreen/>}
           </div>
         </div>
       </div>

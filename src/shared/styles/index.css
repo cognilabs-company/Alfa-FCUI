@@ -4757,3 +4757,13 @@ button.choice { font-family: inherit; min-height: 38px; padding: 0 6px; }
   box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.35); font-size: 13.5px; font-weight: 600; max-width: calc(100vw - 24px); }
 .new-version-bar .x { width: 28px; height: 28px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 18px; cursor: pointer; }
 .new-version-bar .x:hover { background: var(--surface-2); color: var(--text); }
+
+/* SMS page: automatic switches, a summary line and the recipient table. */
+.sms-auto { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; padding: 0 16px 16px; }
+.sms-summary { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 0 16px 12px; font-size: 12.5px; font-weight: 650; color: var(--muted); }
+.sms-summary b { color: var(--text); }
+.sms-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sms-cell small { font-size: 12px; color: var(--muted); }
+.sms-msg { max-width: 460px; white-space: normal; }
+.sms-msg .chip { align-self: flex-start; }
+.sms-err { color: var(--danger) !important; font-weight: 650; }
