@@ -224,14 +224,32 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
 
   const rosterA = useGroupRosterQuery(groupId, seasonYear, Boolean(groupId));
   const rosterB = useGroupRosterQuery(opponentGroupId, seasonYear, type === 'int' && Boolean(opponentGroupId));
-  const rosterAList = rosterA.data || [];
-  const rosterBList = type === 'int' ? (rosterB.data || []) : [];
+  // the group's roster + anyone this saved match already has for that group (a student who has
+  // since left the group still belongs to the old match, so it stays editable)
+  const withSaved = (list, gid) => {
+    if (!initial || !gid) return list;
+    const have = new Set(list.map((r) => r.student_id));
+    const extra = [];
+    initial.participations.forEach((p) => { if (p.group_id === gid && !have.has(p.student_id)) { have.add(p.student_id); extra.push({ student_id: p.student_id, student_name: p.student_name }); } });
+    return extra.length ? [...list, ...extra] : list;
+  };
+  const rosterAList = React.useMemo(() => withSaved(rosterA.data || [], groupId), [rosterA.data, groupId, initial]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rosterBList = React.useMemo(() => (type === 'int' ? withSaved(rosterB.data || [], opponentGroupId) : []), [rosterB.data, opponentGroupId, type, initial]); // eslint-disable-line react-hooks/exhaustive-deps
   const allPlayers = [...rosterAList, ...rosterBList];
   const playerOptions = allPlayers.map((r) => ({ value: String(r.student_id), label: r.student_name }));
   // which side a player belongs to (internal matches have two rosters)
   const sideOf = React.useMemo(() => {
-    const o = {}; rosterAList.forEach((r) => { o[String(r.student_id)] = 'h'; }); rosterBList.forEach((r) => { o[String(r.student_id)] = 'a'; }); return o;
-  }, [rosterAList, rosterBList]);
+    // a student on both rosters (listed in two groups) keeps the side the saved match gave them, else home —
+    // never "both", so they can't bridge the two teams in a substitution or an assist
+    const o = {};
+    rosterBList.forEach((r) => { o[String(r.student_id)] = 'a'; });
+    rosterAList.forEach((r) => { o[String(r.student_id)] = 'h'; });
+    if (initial && type === 'int') initial.participations.forEach((p) => {
+      const k = String(p.student_id);
+      if (o[k] && p.group_id === opponentGroupId && rosterBList.some((r) => String(r.student_id) === k)) o[k] = 'a';
+    });
+    return o;
+  }, [rosterAList, rosterBList, initial, type, opponentGroupId]);
   const nameOf = (id) => (allPlayers.find((r) => String(r.student_id) === String(id)) || {}).student_name || '—';
   /* ---- substitutions: a bench player is on the pitch only after coming on ---- */
   const subInMin = (id) => { const r = subs.find((x) => x.in_student_id && String(x.in_student_id) === String(id)); return r ? r.minute : undefined; };
@@ -261,15 +279,17 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
 
   /* substitution selects: same team as the other side of the row; who can't go off / come on is greyed out */
   const sameSide = (id, other) => !other || sideOf[String(id)] === sideOf[String(other)];
+  // internal match: every name carries its team, so the two squads can't be confused
+  const teamTag = (id) => (type === 'int' ? ' · ' + (sideOf[String(id)] === 'a' ? awayLabel : groupName) : '');
   const subOutOptions = (inId) => allPlayers.filter((r) => String(r.student_id) !== String(inId) && sameSide(r.student_id, inId)).map((r) => {
     const st = sostav[r.student_id];
     const hint = st === 'out' ? tr('O‘ynamadi') : !st ? unmarkedHint : null;
-    return { value: String(r.student_id), label: r.student_name + (st === 'sub' ? ' · ' + tr('Zaxira') : ''), ...(hint ? { disabled: true, hint } : {}) };
+    return { value: String(r.student_id), label: r.student_name + (st === 'sub' ? ' · ' + tr('Zaxira') : '') + teamTag(r.student_id), ...(hint ? { disabled: true, hint } : {}) };
   }).sort((a, b) => Number(Boolean(a.disabled)) - Number(Boolean(b.disabled)));
   const subInOptions = (outId) => allPlayers.filter((r) => String(r.student_id) !== String(outId) && sameSide(r.student_id, outId)).map((r) => {
     const st = sostav[r.student_id];
     const hint = st === 'start' ? tr('Asosiy — maydonda') : st === 'out' ? tr('O‘ynamadi') : !st ? tr('Avval Zaxira deb belgilang') : null;
-    return { value: String(r.student_id), label: r.student_name, ...(hint ? { disabled: true, hint } : {}) };
+    return { value: String(r.student_id), label: r.student_name + teamTag(r.student_id), ...(hint ? { disabled: true, hint } : {}) };
   }).sort((a, b) => Number(Boolean(a.disabled)) - Number(Boolean(b.disabled)));
 
   /** a bench player picked as scorer / assist must have come on: ask, and add the substitution row */
@@ -393,6 +413,7 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
     if (!groupId) add(tr('Guruhni tanlang'), 'info');
     if (type === 'ext' && !opponent.trim()) add(tr('Raqib nomini kiriting'), 'info');
     if (type === 'int' && !opponentGroupId) add(tr('Ikkinchi guruhni tanlang'), 'info');
+    if (rosterA.isLoading || (type === 'int' && opponentGroupId && rosterB.isLoading)) add(tr('Tarkib hali yuklanmoqda — biroz kuting'), 'info');
     if (duration !== '' && !validDuration(duration)) add(tr('O‘yin davomiyligi 1 dan {max} gacha daqiqa bo‘lishi kerak', { max: DURATION_MAX }), 'info');
     goals.forEach((g, i) => {
       const n = i + 1, k = g.kind || GOAL, at = g.uid;
@@ -463,7 +484,8 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
       away_score: Number(awayScore) || 0,
       opponent: type === 'ext' ? opponent.trim() : null,
       opponent_group_id: type === 'int' ? Number(opponentGroupId) : null,
-      participations: Object.entries(sostav).filter(([, s]) => s).map(([sid, s]) => ({ student_id: Number(sid), status: s })),
+      // only players of the match's current group(s): statuses left over from a group / opponent / type change are dropped
+      participations: Object.entries(sostav).filter(([sid, s]) => s && sideOf[String(sid)]).map(([sid, s]) => ({ student_id: Number(sid), status: s })),
       goals: goals.filter((g) => g.student_id || g.kind === OPP_OWN_GOAL).map((g) => goalPayload({
         kind: g.kind || GOAL, student_id: g.student_id ? Number(g.student_id) : null, minute: clampMin(g.minute),
         assist_student_id: g.assist_student_id ? Number(g.assist_student_id) : null, group_id: groupId })),
