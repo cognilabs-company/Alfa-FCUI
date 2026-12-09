@@ -326,40 +326,72 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
     return null;
   }
 
-  /** first thing that makes the goal list inconsistent with the lineup / scoreline, or null */
-  function goalProblem() {
-    for (let i = 0; i < goals.length; i++) {
-      const g = goals[i], n = i + 1, k = g.kind || GOAL;
+  /**
+   * Everything that stops the save, in form order. Each item: { msg, at } where `at` says where
+   * to scroll — 'info' (match details), 'score', 'subs' or a goal row uid; score items carry `fix`.
+   */
+  function saveProblems() {
+    const out = [];
+    const add = (msg, at, fix) => out.push({ msg, at, fix });
+    if (!groupId) add(tr('Guruhni tanlang'), 'info');
+    if (type === 'ext' && !opponent.trim()) add(tr('Raqib nomini kiriting'), 'info');
+    if (type === 'int' && !opponentGroupId) add(tr('Ikkinchi guruhni tanlang'), 'info');
+    if (duration !== '' && !validDuration(duration)) add(tr('O‘yin davomiyligi 1 dan {max} gacha daqiqa bo‘lishi kerak', { max: DURATION_MAX }), 'info');
+    goals.forEach((g, i) => {
+      const n = i + 1, k = g.kind || GOAL, at = g.uid;
       if (k === OPP_OWN_GOAL) {
-        if (type === 'int') return tr('{n}-gol: ichki o‘yinda avtogolni o‘yinchi bilan kiriting (“O‘z darvozasiga”)', { n });
-        continue;
+        if (type === 'int') add(tr('{n}-gol: ichki o‘yinda avtogolni o‘yinchi bilan kiriting (“O‘z darvozasiga”)', { n }), at);
+        return;
       }
       if (!g.student_id) {
-        if (g.minute !== '' || g.assist_student_id) return tr('{n}-gol: gol urgan o‘yinchi tanlanmagan', { n });
-        continue; // an untouched empty row is simply dropped
+        if (g.minute !== '' || g.assist_student_id) add(tr('{n}-gol: gol urgan o‘yinchi tanlanmagan', { n }), at);
+        return; // an untouched empty row is simply dropped
       }
-      if (!sideOf[String(g.student_id)]) return tr('{n}-gol: o‘yinchi bu o‘yin guruhlarida yo‘q (guruh yoki o‘yin turi o‘zgargan)', { n });
-      const sp = pitchProblem(n, g.student_id, g.minute, 'scorer'); if (sp) return sp;
+      if (!sideOf[String(g.student_id)]) { add(tr('{n}-gol: o‘yinchi bu o‘yin guruhlarida yo‘q (guruh yoki o‘yin turi o‘zgargan)', { n }), at); return; }
+      const sp = pitchProblem(n, g.student_id, g.minute, 'scorer'); if (sp) { add(sp, at); return; }
       if (k === GOAL && g.assist_student_id) {
-        if (String(g.assist_student_id) === String(g.student_id)) return tr('{n}-gol: assist gol urganning o‘zi bo‘lolmaydi', { n });
-        if (sideOf[String(g.assist_student_id)] !== sideOf[String(g.student_id)]) return tr('{n}-gol: assist boshqa jamoadan', { n });
-        const ap = pitchProblem(n, g.assist_student_id, g.minute, 'assist'); if (ap) return ap;
+        if (String(g.assist_student_id) === String(g.student_id)) add(tr('{n}-gol: assist gol urganning o‘zi bo‘lolmaydi', { n }), at);
+        else if (sideOf[String(g.assist_student_id)] !== sideOf[String(g.student_id)]) add(tr('{n}-gol: assist boshqa jamoadan', { n }), at);
+        else { const ap = pitchProblem(n, g.assist_student_id, g.minute, 'assist'); if (ap) add(ap, at); }
       }
+    });
+    if (subs.some((x) => x.in_student_id && !x.out_student_id)) add(tr('Almashtirishlar: kim maydondan chiqqanini tanlang'), 'subs');
+    if (status !== 'scheduled') {
+      if (scoreShort.h) add(tr('{team}: hisob {s}, kiritilgan gollar {g}', { team: groupName, s: Number(homeScore) || 0, g: goalCount.h }), 'score', { side: 'h', to: goalCount.h });
+      if (scoreShort.a) add(tr('{team}: hisob {s}, kiritilgan gollar {g}', { team: awayLabel, s: Number(awayScore) || 0, g: goalCount.a }), 'score', { side: 'a', to: goalCount.a });
     }
-    if (subs.some((x) => x.in_student_id && !x.out_student_id)) return tr('Almashtirishlar: kim maydondan chiqqanini tanlang');
-    if (status === 'scheduled') return null;
-    if (scoreShort.h) return tr('{team}: hisob {s}, lekin {g} ta gol kiritilgan — hisobni oshiring yoki golni o‘chiring', { team: groupName, s: Number(homeScore) || 0, g: goalCount.h });
-    if (scoreShort.a) return tr('{team}: hisob {s}, lekin {g} ta gol kiritilgan — hisobni oshiring yoki golni o‘chiring', { team: awayLabel, s: Number(awayScore) || 0, g: goalCount.a });
-    return null;
+    return out;
   }
+  const [attempted, setAttempted] = React.useState(false); // after the first failed save, problems stay visible
+  const [errModal, setErrModal] = React.useState(null);    // { items, server? } — the "Saqlab bo‘lmadi" dialog
+  const scoreFix = (items) => items.filter((p) => p.fix);
+  function fixScores(items) {
+    scoreFix(items).forEach((p) => (p.fix.side === 'h' ? setHomeScore(p.fix.to) : setAwayScore(p.fix.to)));
+  }
+  /** scroll the sheet to a problem and flash it */
+  function reveal(at) {
+    const root = document.querySelector('.nt-formpage');
+    const el = !root ? null
+      : at === 'score' ? root.querySelector('.nt-fscore')
+      : at === 'subs' ? root.querySelector('.nt-evcard.sub')
+      : at === 'info' ? root.querySelector('.nt-fsec')
+      : at === 'goals' ? root.querySelector('.nt-evcard.goal')
+      : root.querySelector(`[data-uid="${at}"]`) || root.querySelector('.nt-evcard.goal');
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' }); // scroll-margin keeps it below the top bar
+    el.classList.remove('nt-flash'); void el.offsetWidth; el.classList.add('nt-flash');
+    setTimeout(() => el.classList.remove('nt-flash'), 2600);
+  }
+  React.useEffect(() => {
+    if (!errModal) return;
+    const onKey = (e) => { if (e.key === 'Escape') setErrModal(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [errModal]);
 
   async function save() {
-    if (!groupId) { notify.error(tr('Guruhni tanlang')); return; }
-    if (type === 'ext' && !opponent.trim()) { notify.error(tr('Raqib nomini kiriting')); return; }
-    if (type === 'int' && !opponentGroupId) { notify.error(tr('Ikkinchi guruhni tanlang')); return; }
-    if (duration !== '' && !validDuration(duration)) { notify.error(tr('O‘yin davomiyligi 1 dan {max} gacha daqiqa bo‘lishi kerak', { max: DURATION_MAX })); return; }
-    const goalErr = goalProblem();
-    if (goalErr) { notify.error(goalErr); return; }
+    const found = saveProblems();
+    if (found.length) { setAttempted(true); setErrModal({ items: found }); return; }
     const payload = {
       season_year: seasonYear,
       match_date: date || null,
@@ -387,13 +419,15 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
       dropDraft(draftKey); baseRef.current = snapJson;
       notify.success(editing ? tr('O‘yin yangilandi') : tr('O‘yin qo‘shildi'));
       onDone();
-    } catch (e) { notify.error(e.message || tr('Saqlashda xatolik')); }
+    } catch (e) { setErrModal({ items: [{ msg: e.message || tr('Saqlashda xatolik'), at: null }], server: true }); }
     finally { setSaving(false); }
   }
 
   const groupName = (groups.find((g) => g.id === groupId) || {}).name || tr('Biz');
   const awayLabel = type === 'int' ? ((groups.find((g) => g.id === opponentGroupId) || {}).name || tr('Ikkinchi guruh')) : (opponent || tr('Raqib'));
   const overHint = tr('O‘yin davomiyligi {n}’ — qo‘shilgan vaqtmi?', { n: maxMin });
+  // after the first failed save the problem list stays live (bottom-bar chip + count on the save button)
+  const problems = attempted ? saveProblems() : [];
 
   return (
     <div className="nt-formpage">
@@ -532,7 +566,7 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
               const bad = Boolean(badId);
               const kinds = !ownGoals ? null : type === 'int' ? [GOAL, OWN_GOAL] : [GOAL, OWN_GOAL, OPP_OWN_GOAL];
               return (
-              <div className={'nt-evrow goal k-' + k + (kinds ? ' has-kind' : '') + (over(g.minute) ? ' over' : '') + (bad ? ' bad' : '')} key={g.uid || i}
+              <div className={'nt-evrow goal k-' + k + (kinds ? ' has-kind' : '') + (over(g.minute) ? ' over' : '') + (bad ? ' bad' : '')} key={g.uid || i} data-uid={g.uid}
                 title={bad ? (sostav[badId] === 'out' ? tr('{name} “O‘ynamadi” deb belgilangan', { name: nameOf(badId) }) : tr('{name}: holati belgilanmagan', { name: nameOf(badId) })) : undefined}>
                 {kinds && (
                   <div className="kind" role="radiogroup" aria-label={tr('Gol turi')}>
@@ -588,9 +622,57 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
         <span className="sum"><Crest name={groupName} ours size="xs" /><b className="nt-tab">{Number(homeScore) || 0} : {Number(awayScore) || 0}</b><Crest name={awayLabel} ours={type === 'int'} size="xs" />
           {durN != null && <span className="dur nt-tab"><I.Timer size={14} /> {durN}’</span>}</span>
         <span className="sp" />
+        {problems.length > 0 && (
+          <button type="button" className="nt-errchip" data-testid="err-chip" onClick={() => setErrModal({ items: problems })}>
+            <I.AlertTriangle size={15} weight="fill" /> {tr('{n} ta xato', { n: problems.length })} <u>{tr('ko‘rish')}</u>
+          </button>
+        )}
         <button className="btn ghost" onClick={() => { dropDraft(draftKey); onCancel(); }} disabled={saving}>{tr('Bekor')}</button>
-        <button className="btn primary" onClick={save} disabled={saving}>{saving ? tr('Saqlanmoqda…') : (editing ? tr('Saqlash') : tr('Qo‘shish'))}</button>
+        <button className="btn primary" onClick={save} disabled={saving}>
+          {saving ? tr('Saqlanmoqda…') : (editing ? tr('Saqlash') : tr('Qo‘shish'))}
+          {problems.length > 0 && <span className="nt-errcount" aria-label={tr('{n} ta xato', { n: problems.length })}>{problems.length}</span>}
+        </button>
       </div>
+
+      {errModal && (
+        <div className="modal-overlay nt-errmodal-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) setErrModal(null); }}>
+          <div className="modal sm nt-errmodal" role="alertdialog" aria-modal="true" aria-labelledby="nt-err-title" data-testid="err-modal">
+            <div className="nt-errmodal-h">
+              <span className="ic"><I.AlertTriangle size={26} weight="duotone" /></span>
+              <h3 id="nt-err-title">{tr('Saqlab bo‘lmadi')}</h3>
+              <p>{errModal.server ? tr('Server o‘yinni qabul qilmadi:') : tr('Quyidagilarni tuzating:')}</p>
+            </div>
+            <ul className="nt-errlist">
+              {errModal.items.map((p, i) => (
+                <li key={i}>
+                  <span className="dot" />
+                  <span className="t">{p.msg}</span>
+                  {p.at && <button type="button" onClick={() => { setErrModal(null); setTimeout(() => reveal(p.at), 60); }}>{tr('Ko‘rish')}</button>}
+                </li>
+              ))}
+            </ul>
+            <div className="nt-errmodal-acts">
+              {scoreFix(errModal.items).length > 0 && (
+                <button type="button" className="btn" data-testid="err-fix-score" onClick={() => { fixScores(errModal.items); setErrModal(null); setTimeout(() => reveal('score'), 60); }}>
+                  {scoreFix(errModal.items).length === 1
+                    ? tr('Hisobni {n} ga moslash', { n: scoreFix(errModal.items)[0].fix.to })
+                    : tr('Hisobni gollarga moslash')}
+                </button>
+              )}
+              {(() => {
+                // goal rows first; a score-only problem shows the goal list (what's counted against the score)
+                const isRow = (p) => p.at && !['score', 'info', 'subs'].includes(p.at);
+                const row = errModal.items.find(isRow);
+                const goalsTarget = row ? row.at : errModal.items.some((p) => p.at === 'score') ? 'goals' : null;
+                const target = goalsTarget || (errModal.items.find((p) => p.at) || {}).at;
+                if (!target) return <button type="button" className="btn primary" onClick={() => setErrModal(null)}>{tr('Yopish')}</button>;
+                return <button type="button" className="btn primary" data-testid="err-show" onClick={() => { setErrModal(null); setTimeout(() => reveal(target), 60); }}>
+                  {goalsTarget ? tr('Gollarni ko‘rish') : tr('Ko‘rish')}</button>;
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1059,3 +1059,36 @@ span.mini { display: inline-grid; place-items: center; width: 26px; height: 26px
   .nt-evrow.goal .kind { gap: 5px; }
   .nt-gk { height: 30px; padding: 0 10px; font-size: 11.5px; }
 }
+
+/* ---------------- save-blocking problems: dialog, bottom-bar chip, flash on the target ---------------- */
+.nt-errmodal { max-width: 520px; width: calc(100vw - 32px); padding: 26px 24px 20px; }
+.nt-errmodal-h { text-align: center; }
+.nt-errmodal-h .ic { display: inline-grid; place-items: center; width: 56px; height: 56px; border-radius: 16px;
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface)); color: var(--danger); }
+.nt-errmodal-h h3 { margin: 12px 0 4px; font: 700 20px/1.25 var(--font-display, var(--font-sans)); color: var(--text); }
+.nt-errmodal-h p { margin: 0; color: var(--muted); font-size: 13.5px; }
+.nt-errlist { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 46vh; overflow: auto; }
+.nt-errlist li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border));
+  border-radius: 10px; background: color-mix(in srgb, var(--danger) 5%, var(--surface)); font-size: 13.5px; line-height: 1.4; color: var(--text); }
+.nt-errlist .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+.nt-errlist .t { flex: 1; min-width: 0; }
+.nt-errlist button { flex: none; height: 30px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface);
+  color: var(--text); font: 700 12px/1 var(--font-sans); cursor: pointer; }
+.nt-errlist button:hover { border-color: var(--text); }
+.nt-errmodal-acts { display: flex; gap: 10px; margin-top: 18px; }
+.nt-errmodal-acts .btn { flex: 1; justify-content: center; min-height: 44px; }
+@media (max-width: 480px) { .nt-errmodal-acts { flex-direction: column-reverse; } }
+
+.nt-errchip { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border));
+  border-radius: 999px; background: color-mix(in srgb, var(--danger) 10%, var(--surface)); color: var(--danger); font: 700 13px/1 var(--font-sans); cursor: pointer; }
+.nt-errchip u { text-underline-offset: 3px; }
+.nt-errchip:hover { background: color-mix(in srgb, var(--danger) 16%, var(--surface)); }
+.nt-errcount { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 8px; padding: 0 6px; border-radius: 999px;
+  background: var(--danger); color: #fff; font: 800 11.5px/1 var(--font-sans); }
+@media (max-width: 720px) { .nt-fbar .nt-errchip { flex-basis: 100%; justify-content: center; order: -1; } }
+
+@keyframes nt-flash { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger) 55%, transparent); } 40% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--danger) 25%, transparent); }
+  100% { box-shadow: 0 0 0 0 transparent; } }
+.nt-flash { animation: nt-flash 0.9s ease-out 3; outline: 2px solid var(--danger); outline-offset: 3px; border-radius: var(--radius-lg); }
+/* "Ko'rish" targets clear the sticky top bar and the bottom save bar */
+.nt-formpage .nt-evrow, .nt-formpage .nt-fscore, .nt-formpage .nt-evcard, .nt-formpage .nt-fsec { scroll-margin: 96px 0 190px; }
