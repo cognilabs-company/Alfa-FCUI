@@ -287,16 +287,56 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
   const sameSide = (id, other) => !other || sideOf[String(id)] === sideOf[String(other)];
   // internal match: every name carries its team, so the two squads can't be confused
   const teamTag = (id) => (type === 'int' ? ' · ' + (sideOf[String(id)] === 'a' ? awayLabel : groupName) : '');
-  const subOutOptions = (inId) => allPlayers.filter((r) => String(r.student_id) !== String(inId) && sameSide(r.student_id, inId)).map((r) => {
-    const st = sostav[r.student_id];
-    const hint = st === 'out' ? tr('O‘ynamadi') : !st ? unmarkedHint : null;
-    return { value: String(r.student_id), label: r.student_name + (st === 'sub' ? ' · ' + tr('Zaxira') : '') + teamTag(r.student_id), ...(hint ? { disabled: true, hint } : {}) };
-  }).sort((a, b) => Number(Boolean(a.disabled)) - Number(Boolean(b.disabled)));
-  const subInOptions = (outId) => allPlayers.filter((r) => String(r.student_id) !== String(outId) && sameSide(r.student_id, outId)).map((r) => {
-    const st = sostav[r.student_id];
-    const hint = st === 'start' ? tr('Asosiy — maydonda') : st === 'out' ? tr('O‘ynamadi') : !st ? tr('Avval Zaxira deb belgilang') : null;
-    return { value: String(r.student_id), label: r.student_name + teamTag(r.student_id), ...(hint ? { disabled: true, hint } : {}) };
-  }).sort((a, b) => Number(Boolean(a.disabled)) - Number(Boolean(b.disabled)));
+  /**
+   * Who is on the pitch just before substitution row `uid`: the other rows replayed in match order
+   * (by minute; a row without a minute sits after the previous row — same order as subProblems and the
+   * backend), the row itself left out. Only swaps that are valid at their moment are applied.
+   */
+  function pitchBefore(uid) {
+    let last = -1;
+    const keyed = subs.map((x, i) => { const m = num(x.minute); if (m != null) last = m; return { x, i, k: m != null ? m : last }; });
+    keyed.sort((a, b) => a.k - b.k || a.i - b.i);
+    const on = new Set(allPlayers.filter((r) => sostav[r.student_id] === 'start').map((r) => String(r.student_id)));
+    const offAt = {}, onAt = {};
+    for (const { x } of keyed) {
+      if (x.uid === uid) break;
+      const o = String(x.out_student_id || ''), inn = String(x.in_student_id || '');
+      if (!o || !inn || o === inn || !on.has(o) || on.has(inn) || offAt[inn] !== undefined || sostav[inn] !== 'sub') continue;
+      on.delete(o); offAt[o] = x.minute; on.add(inn); onAt[inn] = x.minute;
+    }
+    // anyone brought on in ANY other row (earlier or later) can't come on again here
+    const cameOnElsewhere = {};
+    subs.forEach((x) => { if (x.uid !== uid && x.in_student_id) cameOnElsewhere[String(x.in_student_id)] = x.minute; });
+    return { on, offAt, onAt, cameOnElsewhere };
+  }
+  const at = (m) => (num(m) != null ? ` ${m}’` : '');
+  /** "Chiqdi": only players on the pitch at this row's moment */
+  const subOutOptions = (row) => {
+    const P = pitchBefore(row.uid);
+    return allPlayers.filter((r) => String(r.student_id) !== String(row.in_student_id) && sameSide(r.student_id, row.in_student_id)).map((r) => {
+      const id = String(r.student_id), st = sostav[r.student_id];
+      let hint = null;
+      if (!P.on.has(id)) {
+        hint = P.offAt[id] !== undefined ? (num(P.offAt[id]) != null ? tr('{m}’ da chiqqan', { m: P.offAt[id] }) : tr('allaqachon chiqqan'))
+          : st === 'out' ? tr('O‘ynamadi') : !st ? unmarkedHint
+          : st === 'sub' ? tr('Hali maydonga kirmagan') : tr('Maydonda emas');
+      }
+      const tag = st === 'sub' && P.onAt[id] !== undefined ? ' · ' + tr('kirgan') + at(P.onAt[id]) : '';
+      return { value: id, label: r.student_name + tag + teamTag(r.student_id), ...(hint ? { disabled: true, hint } : {}) };
+    }).sort((a, b) => Number(Boolean(a.disabled)) - Number(Boolean(b.disabled)));
+  };
+  /** "Kirdi": only bench players not on the pitch and not brought on in another row */
+  const subInOptions = (row) => {
+    const P = pitchBefore(row.uid);
+    return allPlayers.filter((r) => String(r.student_id) !== String(row.out_student_id) && sameSide(r.student_id, row.out_student_id)).map((r) => {
+      const id = String(r.student_id), st = sostav[r.student_id];
+      const hint = P.cameOnElsewhere[id] !== undefined ? (num(P.cameOnElsewhere[id]) != null ? tr('allaqachon {m}’ da kirgan', { m: P.cameOnElsewhere[id] }) : tr('allaqachon kirgan'))
+        : P.offAt[id] !== undefined ? (num(P.offAt[id]) != null ? tr('{m}’ da chiqqan', { m: P.offAt[id] }) : tr('allaqachon chiqqan'))
+        : P.on.has(id) || st === 'start' ? tr('Asosiy — maydonda')
+        : st === 'out' ? tr('O‘ynamadi') : !st ? tr('Avval Zaxira deb belgilang') : null;
+      return { value: id, label: r.student_name + teamTag(r.student_id), ...(hint ? { disabled: true, hint } : {}) };
+    }).sort((a, b) => Number(Boolean(a.disabled)) - Number(Boolean(b.disabled)));
+  };
 
   /** a bench player picked as scorer / assist must have come on: ask, and add the substitution row */
   async function benchCheck(id, minute) {
@@ -731,8 +771,8 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
               <div className={'nt-evrow sub' + (over(s.minute) ? ' over' : '') + (badSubs.has(s.uid) ? ' bad' : '')} key={s.uid || i} data-uid={s.uid}
                 title={badSubs.get(s.uid)}>
                 <span className="ix" aria-hidden="true"><SubGlyph size={15} /><em className="nt-tab">{i + 1}</em></span>
-                <div className="f out"><label><I.ArrowRight size={12} weight="bold" style={{ transform: 'rotate(90deg)' }} /> {tr('Chiqdi')}</label><SearchableSelect value={String(s.out_student_id || '')} onChange={(v) => setSubs((p) => p.map((x, j) => j === i ? { ...x, out_student_id: v } : x))} options={withCurrent(subOutOptions(s.in_student_id), s.out_student_id)} placeholder={tr('O‘yinchini tanlang')} /></div>
-                <div className="f in"><label><I.ArrowRight size={12} weight="bold" style={{ transform: 'rotate(-90deg)' }} /> {tr('Kirdi')}</label><SearchableSelect value={String(s.in_student_id || '')} onChange={(v) => setSubs((p) => p.map((x, j) => j === i ? { ...x, in_student_id: v } : x))} options={withCurrent(subInOptions(s.out_student_id), s.in_student_id)} placeholder={tr('O‘yinchini tanlang')} /></div>
+                <div className="f out"><label><I.ArrowRight size={12} weight="bold" style={{ transform: 'rotate(90deg)' }} /> {tr('Chiqdi')}</label><SearchableSelect value={String(s.out_student_id || '')} onChange={(v) => setSubs((p) => p.map((x, j) => j === i ? { ...x, out_student_id: v } : x))} options={withCurrent(subOutOptions(s), s.out_student_id)} placeholder={tr('O‘yinchini tanlang')} /></div>
+                <div className="f in"><label><I.ArrowRight size={12} weight="bold" style={{ transform: 'rotate(-90deg)' }} /> {tr('Kirdi')}</label><SearchableSelect value={String(s.in_student_id || '')} onChange={(v) => setSubs((p) => p.map((x, j) => j === i ? { ...x, in_student_id: v } : x))} options={withCurrent(subInOptions(s), s.in_student_id)} placeholder={tr('O‘yinchini tanlang')} /></div>
                 <div className="f mi" title={over(s.minute) ? overHint : undefined}><label>{tr('Daqiqa')}</label><MinuteInput max={MAX_MINUTE} value={s.minute} onChange={(v) => setSubs((p) => p.map((x, j) => j === i ? { ...x, minute: v } : x))} /></div>
                 <button type="button" className="rm" onClick={() => setSubs((p) => p.filter((_, j) => j !== i))} aria-label={tr('O‘chirish')} title={tr('O‘chirish')}><I.X size={16} /></button>
               </div>
