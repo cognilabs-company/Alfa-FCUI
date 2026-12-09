@@ -365,8 +365,11 @@ export function useLiveSync(m, onChanged, api = { patch: apiPatchPerformanceMatc
     addSub(outId, inId) {
       put((p) => {
         p.subs = [...p.subs, { out_student_id: Number(outId), in_student_id: Number(inId), minute: stRef.current.minute }];
-        // the incoming player must exist in the lineup (as 'sub') so they count as on-field afterwards
-        if (!p.participations.some((pp) => pp.student_id === Number(inId))) p.participations = [...p.participations, { student_id: Number(inId), status: 'sub' }];
+        // the incoming player must be in the lineup as 'sub' so they count as on-field afterwards
+        // (also when they had been marked "O'ynamadi" — they did play after all)
+        const has = p.participations.find((pp) => pp.student_id === Number(inId));
+        if (!has) p.participations = [...p.participations, { student_id: Number(inId), status: 'sub' }];
+        else if (has.status !== 'sub' && has.status !== 'start') p.participations = p.participations.map((pp) => (pp.student_id === Number(inId) ? { ...pp, status: 'sub' } : pp));
       });
     },
     // a match with no length yet gets the minute it ended at as its duration
@@ -388,6 +391,10 @@ function LiveDesk({ m, onChanged, ownGoals = false }) {
   // goals added here but not yet back from the server — they count for the "−" guard at once
   const [pendingGoals, setPendingGoals] = React.useState({ h: 0, a: 0 });
   React.useEffect(() => { setPendingGoals({ h: 0, a: 0 }); }, [m.goals.length]);
+  // substitutions made here but not yet back from the server (so nobody is subbed off twice)
+  const [pendingSubs, setPendingSubs] = React.useState([]);
+  React.useEffect(() => { setPendingSubs([]); }, [m.subs.length]);
+  const allSubs = [...m.subs, ...pendingSubs];
 
   const homeId = m.home_group_id, awayId = m.away_group_id;
   const sideGroup = (s) => (s === 'h' ? homeId : awayId);
@@ -400,14 +407,19 @@ function LiveDesk({ m, onChanged, ownGoals = false }) {
 
   // currently on the field: started-and-not-subbed-out, plus benchers who were subbed in
   const onField = (gid) => {
-    const subbedOut = new Set(m.subs.filter((s) => s.group_id === gid).map((s) => s.out_student_id));
-    const subbedIn = new Set(m.subs.filter((s) => s.group_id === gid).map((s) => s.in_student_id));
-    return lineup(gid).filter((p) => (p.status === 'start' && !subbedOut.has(p.student_id)) || (p.status === 'sub' && subbedIn.has(p.student_id)));
+    const subbedOut = new Set(allSubs.filter((s) => s.group_id === gid).map((s) => s.out_student_id));
+    const subbedIn = new Set(allSubs.filter((s) => s.group_id === gid).map((s) => s.in_student_id));
+    const fromRoster = {}; rosterOf(gid).forEach((r) => { fromRoster[r.student_id] = r.student_name; });
+    const res = lineup(gid).filter((p) => (p.status === 'start' && !subbedOut.has(p.student_id)) || (subbedIn.has(p.student_id) && !subbedOut.has(p.student_id)));
+    // pending incoming players that aren't in the server lineup yet
+    pendingSubs.filter((s) => s.group_id === gid && !res.some((p) => p.student_id === s.in_student_id) && !subbedOut.has(s.in_student_id))
+      .forEach((s) => res.push({ student_id: s.in_student_id, student_name: fromRoster[s.in_student_id] || '—', group_id: gid, status: 'sub' }));
+    return res;
   };
   // candidates to come IN = whole roster minus those on the field and those already subbed off
   const inCandidates = (gid) => {
     const field = new Set(onField(gid).map((p) => p.student_id));
-    const subbedOut = new Set(m.subs.filter((s) => s.group_id === gid).map((s) => s.out_student_id));
+    const subbedOut = new Set(allSubs.filter((s) => s.group_id === gid).map((s) => s.out_student_id));
     const nameFromPart = {};
     lineup(gid).forEach((p) => { nameFromPart[p.student_id] = p.student_name; });
     return rosterOf(gid)
@@ -485,7 +497,7 @@ function LiveDesk({ m, onChanged, ownGoals = false }) {
       )}
       {pick && pick.kind === 'sub' && (
         <SubPick key={'s' + pick.side} side={pick.side} team={pick.side === 'h' ? m.home_group_name : m.away_name} minute={minute}
-          onField={onField(sideGroup(pick.side))} bench={inCandidates(sideGroup(pick.side))} onAdd={(side, o, i) => { live.addSub(o, i); setPick(null); }} onCancel={() => setPick(null)} />
+          onField={onField(sideGroup(pick.side))} bench={inCandidates(sideGroup(pick.side))} onAdd={(side, o, i) => { live.addSub(o, i); setPendingSubs((p) => [...p, { group_id: sideGroup(side), out_student_id: Number(o), in_student_id: Number(i) }]); setPick(null); }} onCancel={() => setPick(null)} />
       )}
 
       <div className="nt-desk-foot">

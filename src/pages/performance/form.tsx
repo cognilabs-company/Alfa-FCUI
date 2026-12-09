@@ -182,13 +182,13 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
     const o = {}; if (initial) initial.participations.forEach((p) => { o[p.student_id] = p.status; }); return o;
   });
   const [goals, setGoals] = React.useState(() => initial ? initial.goals.map((g) => ({ uid: rowId(), kind: goalKind(g), student_id: g.student_id != null ? String(g.student_id) : '', minute: g.minute ?? '', assist_student_id: g.assist_student_id ? String(g.assist_student_id) : '' })) : []);
-  const [subs, setSubs] = React.useState(() => initial ? initial.subs.map((s) => ({ out_student_id: String(s.out_student_id), in_student_id: String(s.in_student_id), minute: s.minute ?? '' })) : []);
+  const [subs, setSubs] = React.useState(() => initial ? initial.subs.map((s) => ({ uid: rowId(), out_student_id: String(s.out_student_id), in_student_id: String(s.in_student_id), minute: s.minute ?? '' })) : []);
   const [saving, setSaving] = React.useState(false);
 
   /* ---- unsaved draft: kept in localStorage per match (or "new") until saved or discarded ---- */
   const draftKey = draftKeyFor(seasonYear, initial?.id);
   // row uids are per page load, so they stay out of the stored / compared snapshot
-  const snap = { type, groupId, opponentGroupId, opponent, date, tour, status, homeScore, awayScore, duration, liveMin, sostav, goals: goals.map(({ uid, ...g }) => g), subs };
+  const snap = { type, groupId, opponentGroupId, opponent, date, tour, status, homeScore, awayScore, duration, liveMin, sostav, goals: goals.map(({ uid, ...g }) => g), subs: subs.map(({ uid, ...x }) => x) };
   const setters = { type: setType, groupId: setGroupId, opponentGroupId: setOpponentGroupId, opponent: setOpponent, date: setDate, tour: setTour, status: setStatus,
     homeScore: setHomeScore, awayScore: setAwayScore, duration: setDuration, liveMin: setLiveMin, sostav: setSostav, goals: setGoals, subs: setSubs };
   const baseRef = React.useRef(null);
@@ -197,7 +197,7 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
   const [stale, setStale] = React.useState(null);       // a draft made before the match changed on the server
   const applySnap = (o) => Object.entries(setters).forEach(([k, set]) => {
     if (!(k in o)) return;
-    set(k === 'goals' ? (o.goals || []).map((g) => (g.uid ? g : { ...g, uid: rowId() })) : o[k]);
+    set(k === 'goals' || k === 'subs' ? (o[k] || []).map((g) => (g.uid ? g : { ...g, uid: rowId() })) : o[k]);
   });
   React.useEffect(() => {
     const d = readDraft(draftKey);
@@ -259,12 +259,25 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
   // assist: same team as the scorer, not the scorer
   const assistOptionsFor = (scorerId) => scorerOptions.filter((o) => o.value !== String(scorerId) && (!scorerId || sideOf[o.value] === sideOf[String(scorerId)]));
 
+  /* substitution selects: same team as the other side of the row; who can't go off / come on is greyed out */
+  const sameSide = (id, other) => !other || sideOf[String(id)] === sideOf[String(other)];
+  const subOutOptions = (inId) => allPlayers.filter((r) => String(r.student_id) !== String(inId) && sameSide(r.student_id, inId)).map((r) => {
+    const st = sostav[r.student_id];
+    const hint = st === 'out' ? tr('O‘ynamadi') : !st ? unmarkedHint : null;
+    return { value: String(r.student_id), label: r.student_name + (st === 'sub' ? ' · ' + tr('Zaxira') : ''), ...(hint ? { disabled: true, hint } : {}) };
+  }).sort((a, b) => Number(Boolean(a.disabled)) - Number(Boolean(b.disabled)));
+  const subInOptions = (outId) => allPlayers.filter((r) => String(r.student_id) !== String(outId) && sameSide(r.student_id, outId)).map((r) => {
+    const st = sostav[r.student_id];
+    const hint = st === 'start' ? tr('Asosiy — maydonda') : st === 'out' ? tr('O‘ynamadi') : !st ? tr('Avval Zaxira deb belgilang') : null;
+    return { value: String(r.student_id), label: r.student_name, ...(hint ? { disabled: true, hint } : {}) };
+  }).sort((a, b) => Number(Boolean(a.disabled)) - Number(Boolean(b.disabled)));
+
   /** a bench player picked as scorer / assist must have come on: ask, and add the substitution row */
   async function benchCheck(id, minute) {
     if (!id || sostav[id] !== 'sub' || subInMin(id) !== undefined) return true;
     const ok = await confirmDialog(tr('{name} zaxirada. U o‘yinga almashtirib kirganmi? “Ha” bosilsa, “Almashtirishlar”ga yozuv qo‘shiladi — kim chiqqanini va daqiqani tanlang.', { name: nameOf(id) }), { tone: 'info', title: tr('Zaxiradagi o‘yinchi'), confirmText: tr('Ha, kirdi'), cancelText: tr('Yo‘q') });
     if (!ok) return false;
-    setSubs((p) => [...p, { out_student_id: '', in_student_id: String(id), minute: minute ?? '' }]);
+    setSubs((p) => [...p, { uid: rowId(), out_student_id: '', in_student_id: String(id), minute: minute ?? '' }]);
     return true;
   }
   // rows are addressed by uid: the confirm dialog is async and rows may move meanwhile
@@ -306,6 +319,50 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
   const clampMin = (v) => (v === '' || v == null ? null : Math.min(MAX_MINUTE, Number(v)));
 
   function setPStatus(sid, stt) { setSostav((prev) => ({ ...prev, [sid]: prev[sid] === stt ? undefined : stt })); }
+
+  /**
+   * Substitutions replayed in match order (by minute; a row without a minute keeps its place after
+   * the previous one). Starters begin on the pitch; "out" must be on it, "in" must be a bench
+   * ("Zaxira") player not yet on it; both from the same team. A player who went off can't come
+   * back (same as the live desk — rolling subs are an open question). Returns problems with row uids.
+   */
+  function subProblems() {
+    const out = [];
+    const rows = subs.map((x, i) => ({ ...x, n: i + 1 }));
+    let last = -1;
+    const keyed = rows.map((x) => { const m = num(x.minute); if (m != null) last = m; return { x, k: m != null ? m : last }; });
+    keyed.sort((a, b) => a.k - b.k || a.x.n - b.x.n);
+    const onPitch = new Set(allPlayers.filter((r) => sostav[r.student_id] === 'start').map((r) => String(r.student_id)));
+    const wentOff = {}, cameOn = new Set();
+    keyed.forEach(({ x }) => {
+      const n = x.n, o = String(x.out_student_id || ''), inn = String(x.in_student_id || '');
+      const add = (msg) => out.push({ msg, at: x.uid, kind: 'sub' });
+      if (!o && !inn) { if (x.minute !== '') add(tr('{n}-almashtirish: o‘yinchilar tanlanmagan', { n })); return; }
+      if (!o) { add(tr('{n}-almashtirish: kim maydondan chiqqanini tanlang', { n })); return; }
+      if (!inn) { add(tr('{n}-almashtirish: kim maydonga kirganini tanlang', { n })); return; }
+      if (o === inn) { add(tr('{n}-almashtirish: chiqqan va kirgan bir o‘yinchi', { n })); return; }
+      if (!sideOf[o] || !sideOf[inn]) { add(tr('{n}-almashtirish: o‘yinchi bu o‘yin guruhlarida yo‘q', { n })); return; }
+      if (sideOf[o] !== sideOf[inn]) { add(tr('{n}-almashtirish: chiqqan va kirgan bir jamoadan bo‘lishi kerak', { n })); return; }
+      const so = sostav[o], si = sostav[inn];
+      // who goes off
+      if (!onPitch.has(o)) {
+        if (wentOff[o] !== undefined) add(tr('{n}-almashtirish: {name} allaqachon maydondan chiqqan', { n, name: nameOf(o) }));
+        else if (so === 'sub') add(tr('{n}-almashtirish: {name} zaxirada — hali maydonga kirmagan', { n, name: nameOf(o) }));
+        else if (so === 'out') add(tr('{n}-almashtirish: {name} “O‘ynamadi” deb belgilangan', { n, name: nameOf(o) }));
+        else add(tr('{n}-almashtirish: {name} holati belgilanmagan', { n, name: nameOf(o) }));
+        return;
+      }
+      // who comes on
+      if (onPitch.has(inn)) { add(tr('{n}-almashtirish: {name} allaqachon maydonda', { n, name: nameOf(inn) })); return; }
+      if (wentOff[inn] !== undefined) { add(tr('{n}-almashtirish: {name} maydondan chiqqan — qayta kira olmaydi', { n, name: nameOf(inn) })); return; }
+      if (si === 'out') { add(tr('{n}-almashtirish: {name} “O‘ynamadi” deb belgilangan — Zaxira deb belgilang', { n, name: nameOf(inn) })); return; }
+      if (!si) { add(tr('{n}-almashtirish: {name} holati belgilanmagan — Zaxira deb belgilang', { n, name: nameOf(inn) })); return; }
+      if (si === 'start') { add(tr('{n}-almashtirish: {name} Asosiy tarkibda — kiruvchi Zaxiradan bo‘lishi kerak', { n, name: nameOf(inn) })); return; }
+      onPitch.delete(o); wentOff[o] = num(x.minute);
+      onPitch.add(inn); cameOn.add(inn);
+    });
+    return out;
+  }
 
   /** is player `id` on the pitch at `minute`? (bench players only after their substitution) */
   function pitchProblem(n, id, minute, role) {
@@ -355,7 +412,7 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
         else { const ap = pitchProblem(n, g.assist_student_id, g.minute, 'assist'); if (ap) add(ap, at); }
       }
     });
-    if (subs.some((x) => x.in_student_id && !x.out_student_id)) add(tr('Almashtirishlar: kim maydondan chiqqanini tanlang'), 'subs');
+    subProblems().forEach((p) => out.push(p));
     if (status !== 'scheduled') {
       if (scoreShort.h) add(tr('{team}: hisob {s}, kiritilgan gollar {g}', { team: groupName, s: Number(homeScore) || 0, g: goalCount.h }), 'score', { side: 'h', to: goalCount.h });
       if (scoreShort.a) add(tr('{team}: hisob {s}, kiritilgan gollar {g}', { team: awayLabel, s: Number(awayScore) || 0, g: goalCount.a }), 'score', { side: 'a', to: goalCount.a });
@@ -428,6 +485,8 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
   const overHint = tr('O‘yin davomiyligi {n}’ — qo‘shilgan vaqtmi?', { n: maxMin });
   // after the first failed save the problem list stays live (bottom-bar chip + count on the save button)
   const problems = attempted ? saveProblems() : [];
+  // substitution rows with a problem are red right away (they don't need a save attempt to be wrong)
+  const badSubs = new Map(subProblems().map((p) => [p.at, p.msg]));
 
   return (
     <div className="nt-formpage">
@@ -604,16 +663,17 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
           <div className="nt-evrows">
             {subs.length === 0 && <div className="nt-evempty"><SubGlyph size={18} /> {tr('Hali almashtirish kiritilmagan')}</div>}
             {subs.map((s, i) => (
-              <div className={'nt-evrow sub' + (over(s.minute) ? ' over' : '')} key={i}>
+              <div className={'nt-evrow sub' + (over(s.minute) ? ' over' : '') + (badSubs.has(s.uid) ? ' bad' : '')} key={s.uid || i} data-uid={s.uid}
+                title={badSubs.get(s.uid)}>
                 <span className="ix" aria-hidden="true"><SubGlyph size={15} /><em className="nt-tab">{i + 1}</em></span>
-                <div className="f out"><label><I.ArrowRight size={12} weight="bold" style={{ transform: 'rotate(90deg)' }} /> {tr('Chiqdi')}</label><SearchableSelect value={String(s.out_student_id || '')} onChange={(v) => setSubs((p) => p.map((x, j) => j === i ? { ...x, out_student_id: v } : x))} options={playerOptions.filter((o) => o.value !== String(s.in_student_id))} placeholder={tr('O‘yinchini tanlang')} /></div>
-                <div className="f in"><label><I.ArrowRight size={12} weight="bold" style={{ transform: 'rotate(-90deg)' }} /> {tr('Kirdi')}</label><SearchableSelect value={String(s.in_student_id || '')} onChange={(v) => setSubs((p) => p.map((x, j) => j === i ? { ...x, in_student_id: v } : x))} options={playerOptions.filter((o) => o.value !== String(s.out_student_id))} placeholder={tr('O‘yinchini tanlang')} /></div>
+                <div className="f out"><label><I.ArrowRight size={12} weight="bold" style={{ transform: 'rotate(90deg)' }} /> {tr('Chiqdi')}</label><SearchableSelect value={String(s.out_student_id || '')} onChange={(v) => setSubs((p) => p.map((x, j) => j === i ? { ...x, out_student_id: v } : x))} options={withCurrent(subOutOptions(s.in_student_id), s.out_student_id)} placeholder={tr('O‘yinchini tanlang')} /></div>
+                <div className="f in"><label><I.ArrowRight size={12} weight="bold" style={{ transform: 'rotate(-90deg)' }} /> {tr('Kirdi')}</label><SearchableSelect value={String(s.in_student_id || '')} onChange={(v) => setSubs((p) => p.map((x, j) => j === i ? { ...x, in_student_id: v } : x))} options={withCurrent(subInOptions(s.out_student_id), s.in_student_id)} placeholder={tr('O‘yinchini tanlang')} /></div>
                 <div className="f mi" title={over(s.minute) ? overHint : undefined}><label>{tr('Daqiqa')}</label><MinuteInput max={MAX_MINUTE} value={s.minute} onChange={(v) => setSubs((p) => p.map((x, j) => j === i ? { ...x, minute: v } : x))} /></div>
                 <button type="button" className="rm" onClick={() => setSubs((p) => p.filter((_, j) => j !== i))} aria-label={tr('O‘chirish')} title={tr('O‘chirish')}><I.X size={16} /></button>
               </div>
             ))}
           </div>
-          <button type="button" className="nt-addrow sub" onClick={() => setSubs((p) => [...p, { out_student_id: '', in_student_id: '', minute: '' }])}><I.Plus size={16} /> {tr('Almashtirish qo‘shish')}</button>
+          <button type="button" className="nt-addrow sub" onClick={() => setSubs((p) => [...p, { uid: rowId(), out_student_id: '', in_student_id: '', minute: '' }])}><I.Plus size={16} /> {tr('Almashtirish qo‘shish')}</button>
         </section>
       </div>
 
@@ -661,7 +721,7 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
               )}
               {(() => {
                 // goal rows first; a score-only problem shows the goal list (what's counted against the score)
-                const isRow = (p) => p.at && !['score', 'info', 'subs'].includes(p.at);
+                const isRow = (p) => p.at && p.kind !== 'sub' && !['score', 'info', 'subs'].includes(p.at);
                 const row = errModal.items.find(isRow);
                 const goalsTarget = row ? row.at : errModal.items.some((p) => p.at === 'score') ? 'goals' : null;
                 const target = goalsTarget || (errModal.items.find((p) => p.at) || {}).at;

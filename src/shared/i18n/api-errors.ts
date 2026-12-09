@@ -121,6 +121,15 @@ const RULES = [
   [/^Score home \((\d+)\) is lower than (?:the )?recorded goals \((\d+)\).*$/i, "Uy jamoasi hisobi ($1) kiritilgan gollar sonidan ($2) kam — hisobni oshiring yoki golni o'chiring", 'Счёт хозяев ($1) меньше числа введённых голов ($2) — увеличьте счёт или удалите гол'],
   [/^Score away \((\d+)\) is lower than (?:the )?recorded goals \((\d+)\).*$/i, "Mehmon jamoa hisobi ($1) kiritilgan gollar sonidan ($2) kam — hisobni oshiring yoki golni o'chiring", 'Счёт гостей ($1) меньше числа введённых голов ($2) — увеличьте счёт или удалите гол'],
   [/^Substitution (\d+): (?:the )?out and in players are required.*$/i, "$1-almashtirish: chiqqan va kirgan o'yinchini tanlang", 'Замена $1: выберите, кто ушёл и кто вышел'],
+  [/^Substitution (\d+): out and in are the same player.*$/i, "$1-almashtirish: chiqqan va kirgan bir o'yinchi", 'Замена $1: ушёл и вышел один и тот же игрок'],
+  [/^Substitution (\d+): (?:the )?player (\d+) is not in this match['’]?s groups.*$/i, "$1-almashtirish: o'yinchi (ID $2) bu o'yin guruhlarida yo'q", 'Замена $1: игрока (ID $2) нет в группах этого матча'],
+  [/^Substitution (\d+): (?:the )?players must be from the same team.*$/i, "$1-almashtirish: chiqqan va kirgan bir jamoadan bo'lishi kerak", 'Замена $1: оба игрока должны быть из одной команды'],
+  [/^Substitution (\d+): (?:the )?player (\d+) is not on the pitch.*$/i, "$1-almashtirish: o'yinchi (ID $2) maydonda emas", 'Замена $1: игрока (ID $2) нет на поле'],
+  [/^Substitution (\d+): (?:the )?player (\d+) has already gone off.*$/i, "$1-almashtirish: o'yinchi (ID $2) allaqachon chiqqan", 'Замена $1: игрок (ID $2) уже ушёл с поля'],
+  [/^Substitution (\d+): (?:the )?player (\d+) is not a bench player.*$/i, "$1-almashtirish: o'yinchi (ID $2) zaxirada emas — Zaxira deb belgilang", 'Замена $1: игрок (ID $2) не в запасе — отметьте «Запас»'],
+  [/^Substitution (\d+): (?:the )?player (\d+) is already on the pitch.*$/i, "$1-almashtirish: o'yinchi (ID $2) allaqachon maydonda", 'Замена $1: игрок (ID $2) уже на поле'],
+  [/^Substitution (\d+): (?:the )?player (\d+) cannot come back on.*$/i, "$1-almashtirish: o'yinchi (ID $2) qayta kira olmaydi", 'Замена $1: игрок (ID $2) не может вернуться'],
+  [/^Substitution (\d+): (.+)$/i, '$1-almashtirish: $2', 'Замена $1: $2'],
   [/^Goal (\d+): (.+)$/i, '$1-gol: $2', 'Гол $1: $2'],
 
   // Dates / filters
