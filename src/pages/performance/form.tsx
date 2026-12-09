@@ -547,10 +547,10 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
                 {k === OPP_OWN_GOAL
                   ? <div className="f wide"><label>{tr('Avtogol (raqib)')}</label><div className="nt-oppown">{tr('Raqib o‘z darvozasiga urdi — gol {team} hisobiga, golchi yozilmaydi.', { team: groupName })}</div></div>
                   : <>
-                      <div className="f"><label>{k === OWN_GOAL ? tr('Avtogol urgan') : tr('Gol urgan')}</label><SearchableSelect value={String(g.student_id || '')} onChange={(v) => setScorer(g.uid, v)} options={withCurrent(type === 'ext' && k === OWN_GOAL ? scorerOptions.filter((o) => sideOf[o.value] === 'h') : scorerOptions, g.student_id)} placeholder={tr('O‘yinchini tanlang')} /></div>
+                      <div className="f sc"><label>{k === OWN_GOAL ? tr('Avtogol urgan') : tr('Gol urgan')}</label><SearchableSelect value={String(g.student_id || '')} onChange={(v) => setScorer(g.uid, v)} options={withCurrent(type === 'ext' && k === OWN_GOAL ? scorerOptions.filter((o) => sideOf[o.value] === 'h') : scorerOptions, g.student_id)} placeholder={tr('O‘yinchini tanlang')} /></div>
                       {k === GOAL
-                        ? <div className="f"><label><AssistGlyph size={12} /> {tr('Assist')}</label><SearchableSelect value={String(g.assist_student_id || '')} onChange={(v) => setAssist(g.uid, v)} options={[{ value: '', label: tr('Assist yo‘q') }, ...withCurrent(assistOptionsFor(g.student_id), g.assist_student_id)]} placeholder={tr('Ixtiyoriy')} /></div>
-                        : <div className="f"><label>{tr('Hisobga')}</label><div className="nt-oppown">{g.student_id ? (creditSide(g) === 'h' ? groupName : awayLabel) : '—'}</div></div>}
+                        ? <div className="f as"><label><AssistGlyph size={12} /> {tr('Assist')}</label><SearchableSelect value={String(g.assist_student_id || '')} onChange={(v) => setAssist(g.uid, v)} options={[{ value: '', label: tr('Assist yo‘q') }, ...withCurrent(assistOptionsFor(g.student_id), g.assist_student_id)]} placeholder={tr('Ixtiyoriy')} /></div>
+                        : <div className="f as"><label>{tr('Hisobga')}</label><div className="nt-oppown">{g.student_id ? (creditSide(g) === 'h' ? groupName : awayLabel) : '—'}</div></div>}
                     </>}
                 <div className="f mi" title={over(g.minute) ? overHint : undefined}><label>{tr('Daqiqa')}</label><MinuteInput max={MAX_MINUTE} value={g.minute} onChange={(v) => setGoals((p) => p.map((x, j) => j === i ? { ...x, minute: v } : x))} /></div>
                 <button type="button" className="rm" onClick={() => setGoals((p) => p.filter((_, j) => j !== i))} aria-label={tr('O‘chirish')} title={tr('O‘chirish')}><I.X size={16} /></button>
