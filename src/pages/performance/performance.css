@@ -1050,3 +1050,12 @@ span.mini { display: inline-grid; place-items: center; width: 26px; height: 26px
 .nt-draftbar button.x { width: 32px; padding: 0; display: grid; place-items: center; }
 .nt-evnote { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; background: var(--surface-2); color: var(--text-2); font-size: 12.5px; }
 .nt-evnote svg { color: var(--info); flex: none; }
+/* phones: goal rows place fields by role (the own-goal chips row breaks :nth-of-type) */
+@media (max-width: 720px) {
+  .nt-evrow.goal .f.sc { grid-column: 1 / -1; }
+  .nt-evrow.goal .f.as, .nt-evrow.goal .f.wide { grid-column: 1; }
+  .nt-evrow.goal .f.mi { grid-column: 2; }
+  .nt-evrow.goal .rm { grid-column: 3; }
+  .nt-evrow.goal .kind { gap: 5px; }
+  .nt-gk { height: 30px; padding: 0 10px; font-size: 11.5px; }
+}
