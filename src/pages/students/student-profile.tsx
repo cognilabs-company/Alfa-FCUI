@@ -17,6 +17,7 @@ import { Badge, studentStatusBadge, contractStatusBadge, txStatusBadge, txTone, 
 import { confirmDialog, notify } from '@/shared/ui/dialogs';
 import { avatarColor } from '@/shared/lib/avatar';
 import { fmt, fmtDate, fmtDateTime, monthLabel } from '@/shared/lib/format';
+import { nationalityOptions } from '@/shared/lib/nationality';
 import { DateInput } from '@/shared/ui/date-picker';
 import { statusChip } from '@/pages/contracts/status-chip';
 import { calcAge, fullName, normalizeStatus } from './lib';
@@ -29,7 +30,7 @@ import { PreContractTrainingFields, emptyPreContract, preContractError, preContr
  */
 export function StudentProfile({ studentId, onBack, canSeeFinance = true, canEdit = true }) {
   const I = Icon;
-  const { t, tp } = useT();
+  const { t, tp, lang } = useT();
   const [info, setInfo] = React.useState(null);
   const [transactions, setTransactions] = React.useState([]);
   const [gateLogs, setGateLogs] = React.useState([]);
@@ -589,6 +590,15 @@ export function StudentProfile({ studentId, onBack, canSeeFinance = true, canEdi
                 value={editForm.ampula || 'O(+)'}
                 onChange={v => setEditForm(p => ({ ...p, ampula: v }))}
                 options={['O(+)', 'O(-)', 'A(+)', 'A(-)', 'B(+)', 'B(-)', 'AB(+)', 'AB(-)'].map(v => ({ value: v, label: v }))}
+                style={{ width: '100%' }}
+              />
+            </div>
+            <div className="field">
+              <label>{t('field_nationality')}</label>
+              <SearchableSelect
+                value={editForm.millati || ''}
+                onChange={v => setEditForm(p => ({ ...p, millati: v }))}
+                options={nationalityOptions(lang, editForm.millati)}
                 style={{ width: '100%' }}
               />
             </div>

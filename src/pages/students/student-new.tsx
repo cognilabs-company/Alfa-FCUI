@@ -19,11 +19,12 @@ import { confirmDialog, notify } from '@/shared/ui/dialogs';
 import { avatarColor } from '@/shared/lib/avatar';
 import { calcAge, fullName, normalizeStatus } from './lib';
 import { todayISO } from '@/shared/lib/format';
+import { nationalityOptions } from '@/shared/lib/nationality';
 import { PreContractTrainingFields, emptyPreContract, preContractError } from './pre-contract-training';
 
 export function StudentNew({ onBack, onCreated, onViewContract }) {
   const I = Icon;
-  const { t } = useT();
+  const { t, lang } = useT();
   const [groups, setGroups] = React.useState([]);
   const [step, setStep] = React.useState(1);
   const [saving, setSaving] = React.useState(false);
@@ -164,7 +165,9 @@ export function StudentNew({ onBack, onCreated, onViewContract }) {
                   options={['O(+)', 'O(-)', 'A(+)', 'A(-)', 'B(+)', 'B(-)', 'AB(+)', 'AB(-)'].map(v => ({ value: v, label: v }))}
                 />
               </div>
-              <div className="field"><label>{t('field_nationality')}</label><input value={form.millati} onChange={e => setF('millati', e.target.value)} placeholder={t('ph_nationality')}/></div>
+              <div className="field"><label>{t('field_nationality')}</label>
+                <SearchableSelect value={form.millati} onChange={v => setF('millati', v)} options={nationalityOptions(lang, form.millati)}/>
+              </div>
               <div className="field col-span-2"><label>{t('field_address')}</label><input value={form.address} onChange={e => setF('address', e.target.value)} placeholder={t('ph_address')}/></div>
               <div className="field"><label>{t('field_group2')}</label>
                 <SearchableGroupSelect value={form.group_id} onChange={v => setF('group_id', v)} groups={groups} placeholder={t('not_selected')} />

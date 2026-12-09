@@ -11,6 +11,7 @@ import { PageIcon } from '@/shared/ui/page-head';
 import { confirmDialog, notify } from '@/shared/ui/dialogs';
 import { avatarColor } from '@/shared/lib/avatar';
 import { fmt, fmtDate, fmtDateTime, todayISO } from '@/shared/lib/format';
+import { nationalityOptions } from '@/shared/lib/nationality';
 import { paymentSourceLabel } from '@/shared/lib/labels';
 import { isPaid } from '@/shared/lib/analytics';
 import {
@@ -231,7 +232,7 @@ function PendingDetail({ row, groupName, canEdit, onClose, onChanged, onEdit, on
 /** Students who train already but have not handed in their documents yet. */
 export function PendingStudents({ onTab, onToast, onOpenStudent, canEdit = true }) {
   const I = Icon;
-  const { t, tp } = useT();
+  const { t, tp, lang } = useT();
 
   const [rows, setRows] = React.useState([]);
   const [groups, setGroups] = React.useState([]);
@@ -698,7 +699,9 @@ export function PendingStudents({ onTab, onToast, onOpenStudent, canEdit = true 
             </div>
             <div className="field">
               <label>{t('field_nationality')}</label>
-              <input value={cForm.millati} onChange={e => setC('millati', e.target.value)} placeholder={t('ph_nationality')}/>
+              <SearchableSelect value={cForm.millati} onChange={v => setC('millati', v)}
+                placeholder={t('not_selected')}
+                options={nationalityOptions(lang, cForm.millati)}/>
             </div>
             <div className="field col-span-2">
               <label>{t('field_address')}</label>
