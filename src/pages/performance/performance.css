@@ -849,7 +849,7 @@ span.mini { display: inline-grid; place-items: center; width: 26px; height: 26px
 .nt-sost-grid .nt-pcard { padding: 12px 14px 12px 18px; gap: 10px; animation: none; }
 .nt-pcard .mark-head .meta .name { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nt-pcard .avatar { display: grid; place-items: center; flex: none; color: #fff; font-size: 12.5px; font-weight: 800; }
-.nt-pcard .att-toggle button { height: 44px; }
+/* (button styles: see "#lineup buttons" at the end) */
 .nt-pcard.present { --mark: var(--success); } .nt-pcard.late { --mark: var(--warning); } .nt-pcard.absent { --mark: var(--danger); }
 
 /* goals vs subs: different colour, header icon tile, per-row icons and labels */
@@ -985,3 +985,68 @@ span.mini { display: inline-grid; place-items: center; width: 26px; height: 26px
 .nt-desk-dur em { font-style: normal; font-size: 11px; }
 /* #1: the scroller's own bottom padding would leave a strip of cards visible under the pinned bar */
 .content:has(.nt-fbar) { padding-bottom: 0 !important; }
+
+/* ---------------- #lineup buttons: three separate, obviously clickable choices ----------------
+   Each status is its own bordered button (gap between them, rounded, pointer, hover/pressed);
+   the picked one is filled in its colour and matches the state chip in the card header. */
+.nt-pcard .att-toggle { gap: 8px; padding: 0; background: none !important; }
+.nt-pcard .att-toggle button {
+  height: 48px; min-height: 44px; flex-direction: row; gap: 6px; padding: 0 8px;
+  border: 1.5px solid var(--border-strong); border-radius: 10px; background: var(--surface) !important;
+  color: var(--text-2); font-size: 12.5px; font-weight: 700; cursor: pointer;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent);
+  transition: background 120ms var(--ease), border-color 120ms var(--ease), color 120ms var(--ease), transform 80ms var(--ease), box-shadow 120ms var(--ease);
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.nt-pcard .att-toggle button svg { flex: none; }
+.nt-pcard .att-toggle button.present { --c: var(--success); }
+.nt-pcard .att-toggle button.late { --c: var(--warning); }
+.nt-pcard .att-toggle button.absent { --c: var(--danger); }
+.nt-pcard .att-toggle button:not(.on) svg { color: var(--c); }
+.nt-pcard .att-toggle button:not(.on):hover {
+  border-color: var(--c); color: var(--text);
+  background: color-mix(in srgb, var(--c) 9%, var(--surface)) !important;
+}
+.nt-pcard .att-toggle button:active { transform: translateY(1px) scale(0.98); box-shadow: none; }
+.nt-pcard .att-toggle button:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 35%, transparent); }
+.nt-pcard .att-toggle button.on {
+  border-color: var(--c); background: var(--c) !important; color: #fff;
+  box-shadow: 0 6px 14px -8px var(--c), inset 0 -2px 0 rgba(0, 0, 0, 0.12);
+}
+[data-theme="dark"] .nt-pcard .att-toggle button.on { color: #0E1311; }
+@media (max-width: 560px) {
+  .nt-pcard .att-toggle { gap: 6px; }
+  .nt-pcard .att-toggle button { height: 46px; flex-direction: column; gap: 2px; font-size: 11.5px; padding: 0 4px; }
+}
+
+/* goal rows that contradict the lineup / scoreline */
+.nt-evrow.bad { border-color: var(--danger) !important; background: color-mix(in srgb, var(--danger) 6%, var(--surface)); }
+.nt-evwarn { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border));
+  border-radius: 10px; background: color-mix(in srgb, var(--warning) 10%, var(--surface)); color: var(--text); font-size: 13px; }
+.nt-evwarn svg { color: var(--warning); flex: none; }
+.nt-evwarn button { margin-left: auto; height: 30px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); font: 700 12.5px/1 var(--font-sans); color: var(--text); cursor: pointer; }
+.nt-evwarn button:hover { border-color: var(--text); }
+
+/* ---------------- own goals in the goal rows ---------------- */
+.nt-evrow .kind { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.nt-gk { height: 32px; padding: 0 12px; border: 1.5px solid var(--border-strong); border-radius: 999px; background: var(--surface); color: var(--text-2);
+  font: 700 12px/1 var(--font-sans); cursor: pointer; transition: background 120ms, border-color 120ms, color 120ms; }
+.nt-gk:hover { border-color: var(--text); color: var(--text); }
+.nt-gk.on { background: var(--text); border-color: var(--text); color: var(--surface); }
+.nt-evrow .f.wide { grid-column: span 2; }
+.nt-oppown { min-height: 40px; display: flex; align-items: center; padding: 0 12px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm);
+  color: var(--text-2); font-size: 13px; background: var(--surface-2); }
+.nt-evrow.k-own_goal, .nt-evrow.k-opponent_own_goal { background: color-mix(in srgb, var(--warning) 6%, var(--surface)); }
+.nt-score-side .sc li.own span, .nt-ev-row b.own { font-style: italic; }
+.nt-gkind { margin: 10px 0 4px; }
+
+/* ---------------- restored draft banner ---------------- */
+.nt-draftbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--info) 40%, var(--border));
+  border-radius: var(--radius-lg); background: color-mix(in srgb, var(--info) 8%, var(--surface)); color: var(--text); font-size: 13.5px; font-weight: 600; }
+.nt-draftbar svg { color: var(--info); }
+.nt-draftbar .sp { flex: 1; }
+.nt-draftbar button { height: 32px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); color: var(--text); font: 700 12.5px/1 var(--font-sans); cursor: pointer; }
+.nt-draftbar button:hover { border-color: var(--text); }
+.nt-draftbar button.x { width: 32px; padding: 0; display: grid; place-items: center; }
+.nt-evnote { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; background: var(--surface-2); color: var(--text-2); font-size: 12.5px; }
+.nt-evnote svg { color: var(--info); flex: none; }

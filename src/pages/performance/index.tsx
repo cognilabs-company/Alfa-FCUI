@@ -13,7 +13,7 @@ import React from 'react';
 import './performance.css';
 import { Icon } from '@/shared/ui/icons';
 import { apiDeletePerformanceMatch } from '@/shared/api';
-import { useCoachGroupsQuery, useAllMatchesQuery } from '@/features/performance-table/model/use-performance-table';
+import { useCoachGroupsQuery, useAllMatchesQuery, useOwnGoalSupportQuery } from '@/features/performance-table/model/use-performance-table';
 import { SearchableSelect } from '@/shared/ui/controls';
 import { notify, confirmDialog } from '@/shared/ui/dialogs';
 import { useQueryClient } from '@tanstack/react-query';
@@ -25,7 +25,7 @@ import { JadvalView } from './jadval';
 import { MatchDetail } from './detail';
 import { PlayersView } from './players';
 import { StatsView } from './stats';
-import { MatchForm } from './form';
+import { MatchForm, openFormAfterReload } from './form';
 
 const I = Icon;
 
@@ -47,6 +47,9 @@ export function PerformanceTable() {
   const gid = groupF === 'all' ? null : Number(groupF);
 
   const allQuery = useAllMatchesQuery(seasonYear, true);
+  // own goals need backend support (goal `kind`); until then the UI offers plain goals only
+  const ownGoalQuery = useOwnGoalSupportQuery();
+  const ownGoals = Boolean(ownGoalQuery.data) || (allQuery.data || []).some((m) => m.goals.some((g) => 'kind' in g));
   const allMatches = React.useMemo(() => (allQuery.data || []).filter(hasData), [allQuery.data]);
   // no date / group params in the API → filter the fetched season on the client
   const filtered = React.useMemo(() => allMatches.filter((m) => inPeriod(m, period) && inGroup(m, gid)), [allMatches, period, gid]);
@@ -58,6 +61,17 @@ export function PerformanceTable() {
     const sc = rootRef.current?.closest('.content');
     if (sc) sc.scrollTop = 0;
   }, [openId, form, tab]);
+
+  // a reload while a form was open reopens that form, so its saved draft comes back
+  const reopened = React.useRef(false);
+  React.useEffect(() => {
+    if (reopened.current || !allQuery.isSuccess) return;
+    reopened.current = true;
+    const o = openFormAfterReload();
+    if (!o || o.season !== seasonYear) return;
+    if (o.id == null) setForm({ mode: 'add' });
+    else { const mm = (allQuery.data || []).find((x) => x.id === o.id); if (mm) setForm({ mode: 'edit', match: mm }); }
+  }, [allQuery.isSuccess]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function refetchAll() { qc.invalidateQueries({ queryKey: ['perf-all-matches'] }); }
 
@@ -79,7 +93,7 @@ export function PerformanceTable() {
   // ---- detail view takes over the page (one click in / one click back) ----
   if (openMatch && !form) {
     return <div className="nt-page" ref={rootRef}>
-      <MatchDetail m={openMatch} groups={groups} onBack={() => setOpenId(null)}
+      <MatchDetail m={openMatch} groups={groups} ownGoals={ownGoals} onBack={() => setOpenId(null)}
         onEdit={() => { setForm({ mode: 'edit', match: openMatch }); }}
         onDelete={async () => { if (await handleDelete(openMatch)) setOpenId(null); }}
         onChanged={refetchAll} />
@@ -89,6 +103,7 @@ export function PerformanceTable() {
     return <div className="nt-page" ref={rootRef}>
       <MatchForm groups={groups} seasonYear={seasonYear} initial={form.mode === 'edit' ? form.match : null}
         defaultGroupId={gid || groups[0]?.id}
+        ownGoals={ownGoals}
         legacyDuration={(allQuery.data || []).length > 0 && !(allQuery.data || []).some(apiHasDuration)}
         onCancel={() => setForm(null)}
         onDone={() => { setForm(null); refetchAll(); }} />

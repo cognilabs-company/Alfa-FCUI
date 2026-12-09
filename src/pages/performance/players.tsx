@@ -1,7 +1,7 @@
 // @ts-nocheck
 /* O‘yinchilar — player ranking for the filtered matches (one group or all of them). */
 import React from 'react';
-import { summarize, initials } from './lib';
+import { summarize, initials, isPlayerGoal } from './lib';
 import { Count, Segmented, Crest, CardHead } from './ui';
 import { Icon } from '@/shared/ui/icons';
 import { tr } from './i18n';
@@ -26,7 +26,7 @@ export function PlayersView({ matches, groups, gid, sortBy, setSortBy }) {
         const e = ensure(p.student_id, p.student_name);
         if (p.status === 'start') { e.games++; e.starts++; } else if (p.status === 'sub') { e.games++; e.subs++; }
       });
-      m.goals.filter(mine).forEach((g) => {
+      m.goals.filter((g) => mine(g) && isPlayerGoal(g)).forEach((g) => {
         ensure(g.student_id, g.student_name).goals++;
         if (g.assist_student_id) ensure(g.assist_student_id, g.assist_name || '—').assists++;
       });

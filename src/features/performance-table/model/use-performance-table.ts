@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   getCoachGroups, getGroupPerformanceTable,
-  getAllMatches, getGroupMatches, getGroupRoster,
+  getAllMatches, getGroupMatches, getGroupRoster, getOwnGoalSupport,
 } from '../../../entities/performance/api/performance-api';
 
 export function useCoachGroupsQuery() {
@@ -42,4 +42,8 @@ export function useGroupRosterQuery(groupId: string | number, seasonYear: number
     queryFn: () => getGroupRoster(groupId, seasonYear),
     enabled: enabled && Boolean(groupId),
   });
+}
+
+export function useOwnGoalSupportQuery() {
+  return useQuery({ queryKey: ['perf-own-goal-support'], queryFn: getOwnGoalSupport, staleTime: Infinity, retry: false });
 }

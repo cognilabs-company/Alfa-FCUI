@@ -4,7 +4,7 @@ import React from 'react';
 import { Icon } from '@/shared/ui/icons';
 import {
   monthName, monthShort, matchMonth, outcome, outWord, outLetter, fmtLong, parseISO, weekday,
-  displaySides, scorersOf, scorerPreview, reducedMotion, timelineSpan,
+  displaySides, scorersOf, scorerPreview, reducedMotion, timelineSpan, creditGroup,
 } from './lib';
 import { Nb, Crest, StatusChip, LiveDot, ResultMark } from './ui';
 import { tr } from './i18n';
@@ -115,7 +115,7 @@ function LiveStrip({ m, gid, onOpen }) {
   const pct = (v) => `${Math.max(0, Math.min(100, (v / span) * 100))}%`;
   const hs = scorerPreview(scorersOf(m, d.hGid), 3);
   const as = d.aGid ? scorerPreview(scorersOf(m, d.aGid), 3) : '';
-  const marks = m.goals.filter((g) => g.minute != null).map((g, i) => ({ ...g, up: g.group_id === d.hGid, i }));
+  const marks = m.goals.filter((g) => g.minute != null).map((g, i) => ({ ...g, up: creditGroup(m, g) === d.hGid, i }));
   return (
     <article className="nt-live" role="button" tabIndex={0} onClick={() => onOpen(m.id)}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(m.id); } }}>

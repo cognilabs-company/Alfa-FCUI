@@ -6,11 +6,11 @@ import { apiCreatePerformanceMatch, apiUpdatePerformanceMatch } from '@/shared/a
 import { useGroupRosterQuery } from '@/features/performance-table/model/use-performance-table';
 import { SearchableSelect } from '@/shared/ui/controls';
 import { DateInput } from '@/shared/ui/date-picker';
-import { notify } from '@/shared/ui/dialogs';
+import { notify, confirmDialog } from '@/shared/ui/dialogs';
 import { todayISO } from '@/shared/lib/format';
 import { avatarColor } from '@/shared/lib/avatar';
 import { CardHead, Crest, Choice, LiveDot, BallGlyph, AssistGlyph, SubGlyph } from './ui';
-import { DEFAULT_DURATION, DURATION_MAX, validDuration, storedDuration, apiHasDuration, initials } from './lib';
+import { DEFAULT_DURATION, DURATION_MAX, validDuration, storedDuration, apiHasDuration, initials, goalKind, goalPayload, goalSide, GOAL, OWN_GOAL, OPP_OWN_GOAL } from './lib';
 import { tr } from './i18n';
 
 const I = Icon;
@@ -138,7 +138,32 @@ function SostavBlock({ list, title, sostav, setPStatus }) {
   );
 }
 
-export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyDuration = false, onCancel, onDone }) {
+/* ---------------- draft storage ---------------- */
+let _rid = 0;
+const rowId = () => `r${Date.now().toString(36)}${(_rid++).toString(36)}`;
+const p2 = (n) => String(n).padStart(2, '0');
+const fmtStamp = (t) => { const d = new Date(t); return `${p2(d.getDate())}.${p2(d.getMonth() + 1)} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+const DRAFT_PREFIX = 'nt-match-draft:';
+const OPEN_KEY = 'nt-match-form-open';
+export const draftKeyFor = (season, id) => `${DRAFT_PREFIX}${season}:${id ?? 'new'}`;
+function readDraft(key) { try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v && v.data ? v : null; } catch { return null; } }
+function writeDraft(key, data, base) { try { localStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), base, data })); } catch { /* storage full / private mode */ } }
+function dropDraft(key) { try { localStorage.removeItem(key); } catch { /* ignore */ } }
+/** which form was open when the page went away (so a reload reopens it); null clears */
+function markFormOpen(season, id) {
+  try {
+    if (season == null) localStorage.removeItem(OPEN_KEY);
+    else localStorage.setItem(OPEN_KEY, JSON.stringify({ season, id: id ?? null }));
+  } catch { /* ignore */ }
+}
+export function openFormAfterReload() {
+  try {
+    const o = JSON.parse(localStorage.getItem(OPEN_KEY) || 'null');
+    return o && localStorage.getItem(draftKeyFor(o.season, o.id)) ? o : null; // nothing to restore → stay on the list
+  } catch { return null; }
+}
+
+export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyDuration = false, ownGoals = false, onCancel, onDone }) {
   const editing = Boolean(initial);
   const initType = initial ? (initial.is_internal ? 'int' : 'ext') : 'ext';
   const [type, setType] = React.useState(initType);
@@ -156,9 +181,43 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
   const [sostav, setSostav] = React.useState(() => {
     const o = {}; if (initial) initial.participations.forEach((p) => { o[p.student_id] = p.status; }); return o;
   });
-  const [goals, setGoals] = React.useState(() => initial ? initial.goals.map((g) => ({ student_id: String(g.student_id), minute: g.minute ?? '', assist_student_id: g.assist_student_id ? String(g.assist_student_id) : '' })) : []);
+  const [goals, setGoals] = React.useState(() => initial ? initial.goals.map((g) => ({ uid: rowId(), kind: goalKind(g), student_id: g.student_id != null ? String(g.student_id) : '', minute: g.minute ?? '', assist_student_id: g.assist_student_id ? String(g.assist_student_id) : '' })) : []);
   const [subs, setSubs] = React.useState(() => initial ? initial.subs.map((s) => ({ out_student_id: String(s.out_student_id), in_student_id: String(s.in_student_id), minute: s.minute ?? '' })) : []);
   const [saving, setSaving] = React.useState(false);
+
+  /* ---- unsaved draft: kept in localStorage per match (or "new") until saved or discarded ---- */
+  const draftKey = draftKeyFor(seasonYear, initial?.id);
+  // row uids are per page load, so they stay out of the stored / compared snapshot
+  const snap = { type, groupId, opponentGroupId, opponent, date, tour, status, homeScore, awayScore, duration, liveMin, sostav, goals: goals.map(({ uid, ...g }) => g), subs };
+  const setters = { type: setType, groupId: setGroupId, opponentGroupId: setOpponentGroupId, opponent: setOpponent, date: setDate, tour: setTour, status: setStatus,
+    homeScore: setHomeScore, awayScore: setAwayScore, duration: setDuration, liveMin: setLiveMin, sostav: setSostav, goals: setGoals, subs: setSubs };
+  const baseRef = React.useRef(null);
+  if (baseRef.current == null) baseRef.current = JSON.stringify(snap); // the form as opened, before any draft
+  const [restored, setRestored] = React.useState(null); // saved-at time of a restored draft
+  const [stale, setStale] = React.useState(null);       // a draft made before the match changed on the server
+  const applySnap = (o) => Object.entries(setters).forEach(([k, set]) => {
+    if (!(k in o)) return;
+    set(k === 'goals' ? (o.goals || []).map((g) => (g.uid ? g : { ...g, uid: rowId() })) : o[k]);
+  });
+  React.useEffect(() => {
+    const d = readDraft(draftKey);
+    if (d && JSON.stringify(d.data) !== baseRef.current) {
+      // made from the same server data → restore; the match changed since → ask first
+      if (!d.base || d.base === baseRef.current) { applySnap(d.data); setRestored(d.savedAt || Date.now()); }
+      else setStale(d);
+    }
+    markFormOpen(seasonYear, initial?.id);
+    return () => markFormOpen(null);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const snapJson = JSON.stringify(snap);
+  React.useEffect(() => {
+    const t = setTimeout(() => {
+      if (snapJson === baseRef.current) dropDraft(draftKey);
+      else if (!stale) writeDraft(draftKey, JSON.parse(snapJson), baseRef.current);
+    }, 250);
+    return () => clearTimeout(t);
+  }, [snapJson, draftKey, stale]);
+  function discardDraft() { dropDraft(draftKey); applySnap(JSON.parse(baseRef.current)); setRestored(null); }
 
   const rosterA = useGroupRosterQuery(groupId, seasonYear, Boolean(groupId));
   const rosterB = useGroupRosterQuery(opponentGroupId, seasonYear, type === 'int' && Boolean(opponentGroupId));
@@ -166,6 +225,79 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
   const rosterBList = type === 'int' ? (rosterB.data || []) : [];
   const allPlayers = [...rosterAList, ...rosterBList];
   const playerOptions = allPlayers.map((r) => ({ value: String(r.student_id), label: r.student_name }));
+  // which side a player belongs to (internal matches have two rosters)
+  const sideOf = React.useMemo(() => {
+    const o = {}; rosterAList.forEach((r) => { o[String(r.student_id)] = 'h'; }); rosterBList.forEach((r) => { o[String(r.student_id)] = 'a'; }); return o;
+  }, [rosterAList, rosterBList]);
+  const nameOf = (id) => (allPlayers.find((r) => String(r.student_id) === String(id)) || {}).student_name || '—';
+  /* ---- substitutions: a bench player is on the pitch only after coming on ---- */
+  const subInMin = (id) => { const r = subs.find((x) => x.in_student_id && String(x.in_student_id) === String(id)); return r ? r.minute : undefined; };
+  const subOutMin = (id) => { const r = subs.find((x) => x.out_student_id && String(x.out_student_id) === String(id)); return r ? r.minute : undefined; };
+  const num = (v) => (v === '' || v == null ? null : Number(v));
+  // goal scorer / assist: never "O‘ynamadi" (hidden) nor unmarked (shown greyed out — mark the status first);
+  // the lineup status is shown next to the name
+  const statusTag = (id) => {
+    const st = sostav[id];
+    if (st === 'sub') { const sm = subInMin(id); return sm === undefined ? ' · ' + tr('Zaxira — kirmagan') : ' · ' + tr('Zaxira, kirdi') + (num(sm) != null ? ` ${sm}’` : ''); }
+    return '';
+  };
+  const unmarkedHint = tr('Avval holatini belgilang');
+  const scorerOptions = allPlayers.filter((r) => sostav[r.student_id] !== 'out')
+    .map((r) => (sostav[r.student_id]
+      ? { value: String(r.student_id), label: r.student_name + statusTag(r.student_id) }
+      : { value: String(r.student_id), label: r.student_name, disabled: true, hint: unmarkedHint }))
+    .sort((a, b) => Number(Boolean(a.disabled)) - Number(Boolean(b.disabled)));
+  const unmarkedCount = allPlayers.filter((r) => !sostav[r.student_id]).length;
+  /** a scorer / assist that can't stand: "O‘ynamadi" or no status at all */
+  const invalidPick = (id) => Boolean(id) && (sostav[id] === 'out' || !sostav[id]);
+  /** options + the row's current pick even if it's no longer offered (e.g. marked "O‘ynamadi"), so it never shows blank */
+  const withCurrent = (opts, id) => (!id || opts.some((o) => o.value === String(id)) ? opts
+    : [{ value: String(id), label: nameOf(id) + (sostav[id] === 'out' ? ' · ' + tr('O‘ynamadi') : !sostav[id] ? ' · ' + tr('belgilanmagan') : '') }, ...opts.filter((o) => o.value !== String(id))]);
+  // assist: same team as the scorer, not the scorer
+  const assistOptionsFor = (scorerId) => scorerOptions.filter((o) => o.value !== String(scorerId) && (!scorerId || sideOf[o.value] === sideOf[String(scorerId)]));
+
+  /** a bench player picked as scorer / assist must have come on: ask, and add the substitution row */
+  async function benchCheck(id, minute) {
+    if (!id || sostav[id] !== 'sub' || subInMin(id) !== undefined) return true;
+    const ok = await confirmDialog(tr('{name} zaxirada. U o‘yinga almashtirib kirganmi? “Ha” bosilsa, “Almashtirishlar”ga yozuv qo‘shiladi — kim chiqqanini va daqiqani tanlang.', { name: nameOf(id) }), { tone: 'info', title: tr('Zaxiradagi o‘yinchi'), confirmText: tr('Ha, kirdi'), cancelText: tr('Yo‘q') });
+    if (!ok) return false;
+    setSubs((p) => [...p, { out_student_id: '', in_student_id: String(id), minute: minute ?? '' }]);
+    return true;
+  }
+  // rows are addressed by uid: the confirm dialog is async and rows may move meanwhile
+  async function setScorer(uid, v) {
+    if (!(await benchCheck(v, goals.find((x) => x.uid === uid)?.minute))) return;
+    setGoals((p) => p.map((x) => {
+      if (x.uid !== uid) return x;
+      const keepAssist = x.kind === GOAL && x.assist_student_id && x.assist_student_id !== v && sideOf[x.assist_student_id] === sideOf[v];
+      return { ...x, student_id: v, assist_student_id: keepAssist ? x.assist_student_id : '' };
+    }));
+  }
+  async function setAssist(uid, v) {
+    if (!(await benchCheck(v, goals.find((x) => x.uid === uid)?.minute))) return;
+    setGoals((p) => p.map((x) => (x.uid === uid ? { ...x, assist_student_id: v } : x)));
+  }
+  function setGoalKind(i, k) {
+    setGoals((p) => p.map((x, j) => (j !== i ? x : { ...x, kind: k, assist_student_id: '', student_id: k === OPP_OWN_GOAL ? '' : x.student_id })));
+  }
+  /** side a goal row counts for: own goal → the other side; opponent own goal → us */
+  const creditSide = (g) => {
+    const k = g.kind || GOAL;
+    if (k === OPP_OWN_GOAL) return 'h';
+    const sd = sideOf[String(g.student_id)];
+    if (!g.student_id || !sd) return null;
+    return k === OWN_GOAL ? (sd === 'h' ? 'a' : 'h') : sd;
+  };
+  // goals entered per side vs the scoreline (a side may have more goals than rows — untracked scorers — never fewer)
+  const goalCount = goals.reduce((a, g) => { const sd = creditSide(g); if (sd) a[sd]++; return a; }, { h: 0, a: 0 });
+  const scoreShort = { h: goalCount.h > (Number(homeScore) || 0), a: goalCount.a > (Number(awayScore) || 0) };
+  // a mismatch the saved match already had (older data) only warns; a new one blocks the save
+  const initShort = React.useMemo(() => {
+    if (!initial) return { h: false, a: false };
+    const c = { h: 0, a: 0 };
+    initial.goals.forEach((g) => { c[goalSide(initial, g)]++; });
+    return { h: c.h > (initial.home_score ?? 0), a: c.a > (initial.away_score ?? 0) };
+  }, [initial]);
 
   const groupOptions = groups.map((g) => ({ value: String(g.id), label: g.name }));
   const oppOptions = groups.filter((g) => g.id !== groupId).map((g) => ({ value: String(g.id), label: g.name }));
@@ -179,17 +311,64 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
 
   function setPStatus(sid, stt) { setSostav((prev) => ({ ...prev, [sid]: prev[sid] === stt ? undefined : stt })); }
 
+  /** is player `id` on the pitch at `minute`? (bench players only after their substitution) */
+  function pitchProblem(n, id, minute, role) {
+    const name = nameOf(id), gm = num(minute);
+    if (sostav[id] === 'out') return role === 'assist'
+      ? tr('{n}-gol: assist {name} “O‘ynamadi” deb belgilangan', { n, name })
+      : tr('{n}-gol: {name} “O‘ynamadi” deb belgilangan', { n, name });
+    if (!sostav[id]) return role === 'assist'
+      ? tr('{n}-gol: assist {name} holati belgilanmagan — avval Asosiy yoki Zaxira deb belgilang', { n, name })
+      : tr('{n}-gol: {name} holati belgilanmagan — avval Asosiy yoki Zaxira deb belgilang', { n, name });
+    if (sostav[id] === 'sub') {
+      const sm = subInMin(id);
+      if (sm === undefined) return tr('{n}-gol: {name} zaxirada va almashtirib kiritilmagan', { n, name });
+      if (num(sm) != null && gm != null && num(sm) > gm) return tr('{n}-gol: {name} {sm}’ da kirgan, gol esa {gm}’ da', { n, name, sm, gm });
+    }
+    const om = subOutMin(id);
+    if (om !== undefined && num(om) != null && gm != null && num(om) < gm) return tr('{n}-gol: {name} {sm}’ da almashtirilib chiqqan, gol esa {gm}’ da', { n, name, sm: om, gm });
+    return null;
+  }
+
+  /** first thing that makes the goal list inconsistent with the lineup / scoreline, or null */
+  function goalProblem() {
+    for (let i = 0; i < goals.length; i++) {
+      const g = goals[i], n = i + 1, k = g.kind || GOAL;
+      if (k === OPP_OWN_GOAL) {
+        if (type === 'int') return tr('{n}-gol: ichki o‘yinda avtogolni o‘yinchi bilan kiriting (“O‘z darvozasiga”)', { n });
+        continue;
+      }
+      if (!g.student_id) {
+        if (g.minute !== '' || g.assist_student_id) return tr('{n}-gol: gol urgan o‘yinchi tanlanmagan', { n });
+        continue; // an untouched empty row is simply dropped
+      }
+      if (!sideOf[String(g.student_id)]) return tr('{n}-gol: o‘yinchi bu o‘yin guruhlarida yo‘q (guruh yoki o‘yin turi o‘zgargan)', { n });
+      const sp = pitchProblem(n, g.student_id, g.minute, 'scorer'); if (sp) return sp;
+      if (k === GOAL && g.assist_student_id) {
+        if (String(g.assist_student_id) === String(g.student_id)) return tr('{n}-gol: assist gol urganning o‘zi bo‘lolmaydi', { n });
+        if (sideOf[String(g.assist_student_id)] !== sideOf[String(g.student_id)]) return tr('{n}-gol: assist boshqa jamoadan', { n });
+        const ap = pitchProblem(n, g.assist_student_id, g.minute, 'assist'); if (ap) return ap;
+      }
+    }
+    if (subs.some((x) => x.in_student_id && !x.out_student_id)) return tr('Almashtirishlar: kim maydondan chiqqanini tanlang');
+    if (status === 'scheduled') return null;
+    if (scoreShort.h && !initShort.h) return tr('{team}: hisob {s}, lekin {g} ta gol kiritilgan — hisobni oshiring yoki golni o‘chiring', { team: groupName, s: Number(homeScore) || 0, g: goalCount.h });
+    if (scoreShort.a && !initShort.a) return tr('{team}: hisob {s}, lekin {g} ta gol kiritilgan — hisobni oshiring yoki golni o‘chiring', { team: awayLabel, s: Number(awayScore) || 0, g: goalCount.a });
+    return null;
+  }
+
   async function save() {
     if (!groupId) { notify.error(tr('Guruhni tanlang')); return; }
     if (type === 'ext' && !opponent.trim()) { notify.error(tr('Raqib nomini kiriting')); return; }
     if (type === 'int' && !opponentGroupId) { notify.error(tr('Ikkinchi guruhni tanlang')); return; }
     if (duration !== '' && !validDuration(duration)) { notify.error(tr('O‘yin davomiyligi 1 dan {max} gacha daqiqa bo‘lishi kerak', { max: DURATION_MAX })); return; }
+    const goalErr = goalProblem();
+    if (goalErr) { notify.error(goalErr); return; }
     const payload = {
       season_year: seasonYear,
       match_date: date || null,
       tour_label: tour.trim() || null,
       status,
-      // live → current minute; otherwise keep whatever the match already had
       // live → current minute. Finished: keep the match's live_minute; only a backend without
       // duration_minutes (key absent in the API) gets the length copied into live_minute.
       live_minute: status === 'live' ? Math.min(MAX_MINUTE, Number(liveMin) || 0) : status === 'scheduled' ? null
@@ -200,13 +379,16 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
       opponent: type === 'ext' ? opponent.trim() : null,
       opponent_group_id: type === 'int' ? Number(opponentGroupId) : null,
       participations: Object.entries(sostav).filter(([, s]) => s).map(([sid, s]) => ({ student_id: Number(sid), status: s })),
-      goals: goals.filter((g) => g.student_id).map((g) => ({ student_id: Number(g.student_id), minute: clampMin(g.minute), assist_student_id: g.assist_student_id ? Number(g.assist_student_id) : null })),
+      goals: goals.filter((g) => g.student_id || g.kind === OPP_OWN_GOAL).map((g) => goalPayload({
+        kind: g.kind || GOAL, student_id: g.student_id ? Number(g.student_id) : null, minute: clampMin(g.minute),
+        assist_student_id: g.assist_student_id ? Number(g.assist_student_id) : null, group_id: groupId })),
       subs: subs.filter((s) => s.out_student_id && s.in_student_id).map((s) => ({ out_student_id: Number(s.out_student_id), in_student_id: Number(s.in_student_id), minute: clampMin(s.minute) })),
     };
     setSaving(true);
     try {
       if (editing) await apiUpdatePerformanceMatch(initial.id, payload);
       else await apiCreatePerformanceMatch(groupId, payload);
+      dropDraft(draftKey); baseRef.current = snapJson;
       notify.success(editing ? tr('O‘yin yangilandi') : tr('O‘yin qo‘shildi'));
       onDone();
     } catch (e) { notify.error(e.message || tr('Saqlashda xatolik')); }
@@ -228,6 +410,23 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
         <h1 className="nt-h1 sm">{editing ? tr('O‘yinni tahrirlash') : tr('Yangi o‘yin qo‘shish')}</h1>
         <p className="nt-muted">{tr('Hisob, tarkib, gollar va almashtirishlarni kiriting.')}</p>
       </header>
+
+      {stale && (
+        <div className="nt-draftbar stale" role="status" data-testid="draft-stale">
+          <I.AlertTriangle size={16} /> <span>{tr('Saqlanmagan qoralama bor ({t}), lekin o‘yin keyin o‘zgargan.', { t: fmtStamp(stale.savedAt) })}</span>
+          <span className="sp" />
+          <button type="button" onClick={() => { applySnap(stale.data); setRestored(stale.savedAt); setStale(null); }}>{tr('Qoralamani tiklash')}</button>
+          <button type="button" onClick={() => { dropDraft(draftKey); setStale(null); }}>{tr('O‘chirish')}</button>
+        </div>
+      )}
+      {restored && (
+        <div className="nt-draftbar" role="status" data-testid="draft-banner">
+          <I.Note size={16} /> <span>{tr('Saqlanmagan qoralama tiklandi')}{' · '}{fmtStamp(restored)}</span>
+          <span className="sp" />
+          <button type="button" onClick={discardDraft}>{tr('Bekor qilish')}</button>
+          <button type="button" className="x" onClick={() => setRestored(null)} aria-label={tr('Yopish')}><I.X size={14} /></button>
+        </div>
+      )}
 
       <section className="nt-card nt-fscore">
         <div className="tm"><Crest name={groupName} ours size="lg" /><b title={groupName}>{groupName}</b></div>
@@ -321,17 +520,49 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
           </header>
           <div className="nt-evrows">
             {goals.length === 0 && <div className="nt-evempty"><BallGlyph size={18} /> {tr('Hali gol kiritilmagan')}</div>}
-            {goals.map((g, i) => (
-              <div className={'nt-evrow goal' + (over(g.minute) ? ' over' : '')} key={i}>
+            {unmarkedCount > 0 && (
+              <div className="nt-evnote" data-testid="unmarked-note"><I.Info size={15} />
+                {tr('Avval o‘yinchining holatini belgilang — holati belgilanmagan {n} ta o‘yinchi gol/assist ro‘yxatida faolsiz.', { n: unmarkedCount })}</div>
+            )}
+            {(scoreShort.h || scoreShort.a) && (
+              <div className="nt-evwarn" role="alert"><I.AlertTriangle size={15} />
+                {tr('Gollar soni hisobdan ko‘p: {team} {s}, gollar {g}', scoreShort.h ? { team: groupName, s: Number(homeScore) || 0, g: goalCount.h } : { team: awayLabel, s: Number(awayScore) || 0, g: goalCount.a })}
+                <button type="button" onClick={() => { if (scoreShort.h) setHomeScore(goalCount.h); if (scoreShort.a) setAwayScore(goalCount.a); }}>{tr('Hisobni moslash')}</button>
+              </div>
+            )}
+            {goals.map((g, i) => {
+              const k = g.kind || GOAL;
+              const badId = invalidPick(g.student_id) ? g.student_id : (k === GOAL && invalidPick(g.assist_student_id) ? g.assist_student_id : null);
+              const bad = Boolean(badId);
+              const kinds = !ownGoals ? null : type === 'int' ? [GOAL, OWN_GOAL] : [GOAL, OWN_GOAL, OPP_OWN_GOAL];
+              return (
+              <div className={'nt-evrow goal k-' + k + (kinds ? ' has-kind' : '') + (over(g.minute) ? ' over' : '') + (bad ? ' bad' : '')} key={g.uid || i}
+                title={bad ? (sostav[badId] === 'out' ? tr('{name} “O‘ynamadi” deb belgilangan', { name: nameOf(badId) }) : tr('{name}: holati belgilanmagan', { name: nameOf(badId) })) : undefined}>
+                {kinds && (
+                  <div className="kind" role="radiogroup" aria-label={tr('Gol turi')}>
+                    {kinds.map((kk) => (
+                      <button key={kk} type="button" role="radio" aria-checked={k === kk} className={'nt-gk' + (k === kk ? ' on' : '')} onClick={() => setGoalKind(i, kk)}>
+                        {kk === GOAL ? tr('Gol') : kk === OWN_GOAL ? (type === 'int' ? tr('Avtogol (o‘z darvozasiga)') : tr('Avtogol (bizniki → raqibga)')) : tr('Avtogol (raqib)')}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <span className="ix" aria-hidden="true"><BallGlyph size={15} /><em className="nt-tab">{i + 1}</em></span>
-                <div className="f"><label>{tr('Gol urgan')}</label><SearchableSelect value={String(g.student_id || '')} onChange={(v) => setGoals((p) => p.map((x, j) => j === i ? { ...x, student_id: v } : x))} options={playerOptions} placeholder={tr('O‘yinchini tanlang')} /></div>
-                <div className="f"><label><AssistGlyph size={12} /> {tr('Assist')}</label><SearchableSelect value={String(g.assist_student_id || '')} onChange={(v) => setGoals((p) => p.map((x, j) => j === i ? { ...x, assist_student_id: v } : x))} options={[{ value: '', label: tr('Assist yo‘q') }, ...playerOptions.filter((o) => o.value !== String(g.student_id))]} placeholder={tr('Ixtiyoriy')} /></div>
+                {k === OPP_OWN_GOAL
+                  ? <div className="f wide"><label>{tr('Avtogol (raqib)')}</label><div className="nt-oppown">{tr('Raqib o‘z darvozasiga urdi — gol {team} hisobiga, golchi yozilmaydi.', { team: groupName })}</div></div>
+                  : <>
+                      <div className="f"><label>{k === OWN_GOAL ? tr('Avtogol urgan') : tr('Gol urgan')}</label><SearchableSelect value={String(g.student_id || '')} onChange={(v) => setScorer(g.uid, v)} options={withCurrent(type === 'ext' && k === OWN_GOAL ? scorerOptions.filter((o) => sideOf[o.value] === 'h') : scorerOptions, g.student_id)} placeholder={tr('O‘yinchini tanlang')} /></div>
+                      {k === GOAL
+                        ? <div className="f"><label><AssistGlyph size={12} /> {tr('Assist')}</label><SearchableSelect value={String(g.assist_student_id || '')} onChange={(v) => setAssist(g.uid, v)} options={[{ value: '', label: tr('Assist yo‘q') }, ...withCurrent(assistOptionsFor(g.student_id), g.assist_student_id)]} placeholder={tr('Ixtiyoriy')} /></div>
+                        : <div className="f"><label>{tr('Hisobga')}</label><div className="nt-oppown">{g.student_id ? (creditSide(g) === 'h' ? groupName : awayLabel) : '—'}</div></div>}
+                    </>}
                 <div className="f mi" title={over(g.minute) ? overHint : undefined}><label>{tr('Daqiqa')}</label><MinuteInput max={MAX_MINUTE} value={g.minute} onChange={(v) => setGoals((p) => p.map((x, j) => j === i ? { ...x, minute: v } : x))} /></div>
                 <button type="button" className="rm" onClick={() => setGoals((p) => p.filter((_, j) => j !== i))} aria-label={tr('O‘chirish')} title={tr('O‘chirish')}><I.X size={16} /></button>
               </div>
-            ))}
+              );
+            })}
           </div>
-          <button type="button" className="nt-addrow goal" onClick={() => setGoals((p) => [...p, { student_id: '', minute: '', assist_student_id: '' }])}><I.Plus size={16} /> {tr('Gol qo‘shish')}</button>
+          <button type="button" className="nt-addrow goal" onClick={() => setGoals((p) => [...p, { uid: rowId(), kind: GOAL, student_id: '', minute: '', assist_student_id: '' }])}><I.Plus size={16} /> {tr('Gol qo‘shish')}</button>
         </section>
 
         <section className="nt-card nt-fsec nt-evcard sub">
@@ -361,7 +592,7 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
         <span className="sum"><Crest name={groupName} ours size="xs" /><b className="nt-tab">{Number(homeScore) || 0} : {Number(awayScore) || 0}</b><Crest name={awayLabel} ours={type === 'int'} size="xs" />
           {durN != null && <span className="dur nt-tab"><I.Timer size={14} /> {durN}’</span>}</span>
         <span className="sp" />
-        <button className="btn ghost" onClick={onCancel} disabled={saving}>{tr('Bekor')}</button>
+        <button className="btn ghost" onClick={() => { dropDraft(draftKey); onCancel(); }} disabled={saving}>{tr('Bekor')}</button>
         <button className="btn primary" onClick={save} disabled={saving}>{saving ? tr('Saqlanmoqda…') : (editing ? tr('Saqlash') : tr('Qo‘shish'))}</button>
       </div>
     </div>

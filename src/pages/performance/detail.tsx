@@ -6,19 +6,21 @@ import { apiUpdatePerformanceMatch, apiPatchPerformanceMatchState } from '@/shar
 import { useGroupRosterQuery } from '@/features/performance-table/model/use-performance-table';
 import { SearchableSelect } from '@/shared/ui/controls';
 import { notify } from '@/shared/ui/dialogs';
-import { outcome, outWord, fmtLong, scorersOf, matchEvents, toPayload, surname, sideList, matchDuration, storedDuration, apiHasDuration, timelineSpan, DURATION_MAX } from './lib';
-import { CardHead, Nb, Crest, StatusChip, LiveDot, BallGlyph, AssistGlyph, SubGlyph } from './ui';
+import { outcome, outWord, fmtLong, scorersOf, matchEvents, toPayload, surname, sideList, creditGroup, goalPayload, GOAL, OWN_GOAL, OPP_OWN_GOAL, matchDuration, storedDuration, apiHasDuration, timelineSpan, DURATION_MAX } from './lib';
+import { CardHead, Choice, Nb, Crest, StatusChip, LiveDot, BallGlyph, AssistGlyph, SubGlyph } from './ui';
 import { tr } from './i18n';
 
 const I = Icon;
 
-export function MatchDetail({ m, groups, onBack, onEdit, onDelete, onChanged }) {
+export function MatchDetail({ m, groups, ownGoals = false, onBack, onEdit, onDelete, onChanged }) {
   const isLive = m.status === 'live';
   const sched = m.status === 'scheduled';
   const o = outcome(m.home_score, m.away_score);
   const homeId = m.home_group_id;
   const awayId = m.is_internal ? m.away_group_id : null;
   const events = matchEvents(m);
+  // external opponent: only our players' own goals have a name; the rest is a bare count
+  const awayScorers = scorersOf(m, m.is_internal ? awayId : null);
 
   return (
     <div className="nt-detail">
@@ -51,12 +53,12 @@ export function MatchDetail({ m, groups, onBack, onEdit, onDelete, onChanged }) 
               : <div className={'state ' + o.toLowerCase()}>{outWord(o)}</div>)}
             {sched && <div className="state">{tr('O‘yin kutilmoqda')}</div>}
           </div>
-          <ScoreSide name={m.away_name} ours={m.is_internal} scorers={m.is_internal ? scorersOf(m, awayId) : []}
-            oppGoals={!m.is_internal ? (m.away_score ?? 0) : 0} right />
+          <ScoreSide name={m.away_name} ours={m.is_internal} scorers={awayScorers}
+            oppGoals={!m.is_internal ? Math.max(0, (m.away_score ?? 0) - awayScorers.length) : 0} right />
         </div>
       </section>
 
-      {isLive ? <LiveDesk m={m} onChanged={onChanged} /> : (sched ? <StartLive m={m} onChanged={onChanged} /> : null)}
+      {isLive ? <LiveDesk m={m} onChanged={onChanged} ownGoals={ownGoals} /> : (sched ? <StartLive m={m} onChanged={onChanged} /> : null)}
 
       {events.some((e) => e.min != null) && <Timeline m={m} events={events} />}
 
@@ -78,7 +80,7 @@ function ScoreSide({ name, ours, scorers, oppGoals = 0, right = false }) {
       {(scorers.length > 0 || oppGoals > 0) && (
         <ul className="sc">
           {scorers.map((s, i) => (
-            <li key={i}><span className="full">{s.name}</span><span className="short">{surname(s.name)}</span>{s.minute != null && <b className="nt-tab">{s.minute}’</b>}</li>
+            <li key={i} className={s.own ? 'own' : ''}><span className="full">{s.name}</span><span className="short">{s.own ? s.name : surname(s.name)}</span>{s.minute != null && <b className="nt-tab">{s.minute}’</b>}</li>
           ))}
           {oppGoals > 0 && <li><span>{tr('{n} gol', { n: oppGoals })}</span></li>}
         </ul>
@@ -213,7 +215,7 @@ function EventList({ m, events }) {
             <span className="ic">{e.type === 'goal' ? <BallGlyph size={14} /> : <SubGlyph size={14} />}</span>
             <span className="tx">
               {e.type === 'goal'
-                ? <><b>{e.opp ? tr('Raqib goli') : e.name}</b>{e.assist ? <em><AssistGlyph size={12} /> {e.assist}</em> : e.opp ? <em>{e.name}</em> : null}</>
+                ? <><b className={e.own ? 'own' : ''}>{e.opp ? tr('Raqib goli') : e.name}</b>{e.assist ? <em><AssistGlyph size={12} /> {e.assist}</em> : e.opp ? <em>{e.name}</em> : null}</>
                 : <><b className="in">↑ {e.inn}</b><em className="out">↓ {e.out}</em></>}
             </span>
             <Crest name={e.side === 'h' ? m.home_group_name : (m.away_name || tr('Raqib'))} ours={e.side === 'h' || m.is_internal} size="xs" />
@@ -351,10 +353,14 @@ export function useLiveSync(m, onChanged, api = { patch: apiPatchPerformanceMatc
     bumpDuration: (d) => setDuration((stRef.current.duration ?? matchDuration(m)) + d),
     bumpMinute: (d) => setMinute(stRef.current.minute + d),
     bumpScore: (side, d) => setScore(side, (side === 'h' ? stRef.current.home : stRef.current.away) + d),
-    addGoal(side, studentId, assistId) {
+    /** a goal that counts for `side`; own goals: studentId is the player who put it into their own net */
+    addGoal(side, studentId, assistId, kind = GOAL) {
       const key = side === 'h' ? 'home' : 'away';
       setLocal({ [key]: stRef.current[key] + 1 });
-      put((p) => { p.goals = [...p.goals, { student_id: Number(studentId), minute: stRef.current.minute, assist_student_id: assistId ? Number(assistId) : null }]; });
+      const minute = stRef.current.minute;
+      const g = kind === OPP_OWN_GOAL ? goalPayload({ kind, minute, group_id: m.home_group_id })
+        : goalPayload({ kind, student_id: Number(studentId), minute, assist_student_id: kind === GOAL && assistId ? Number(assistId) : null });
+      put((p) => { p.goals = [...p.goals, g]; });
     },
     addSub(outId, inId) {
       put((p) => {
@@ -373,12 +379,15 @@ export function useLiveSync(m, onChanged, api = { patch: apiPatchPerformanceMatc
   };
 }
 
-function LiveDesk({ m, onChanged }) {
+function LiveDesk({ m, onChanged, ownGoals = false }) {
   const live = useLiveSync(m, onChanged);
   const { st, phase } = live;
   const minute = st.minute;
   const dur = st.duration ?? matchDuration(m);
   const [pick, setPick] = React.useState(null);   // {kind:'goal'|'sub', side:'h'|'a'}
+  // goals added here but not yet back from the server — they count for the "−" guard at once
+  const [pendingGoals, setPendingGoals] = React.useState({ h: 0, a: 0 });
+  React.useEffect(() => { setPendingGoals({ h: 0, a: 0 }); }, [m.goals.length]);
 
   const homeId = m.home_group_id, awayId = m.away_group_id;
   const sideGroup = (s) => (s === 'h' ? homeId : awayId);
@@ -410,12 +419,16 @@ function LiveDesk({ m, onChanged }) {
     const isH = side === 'h';
     const name = isH ? m.home_group_name : m.away_name;
     const score = isH ? st.home : st.away;
+    // the scoreline can't drop below the goals already entered with a scorer (remove the goal in "Tahrirlash")
+    const logged = m.goals.filter((g) => (creditGroup(m, g) ?? null) === (isH ? homeId : (m.is_internal ? awayId : null))).length + pendingGoals[side];
     const on = pick && pick.side === side;
     return (
       <div className={'nt-desk-side ' + side + (on ? ' on' : '')}>
         <div className="id"><Crest name={name} ours={isH || m.is_internal} size="sm" /><b title={name}>{name}</b></div>
         <div className="nt-desk-score">
-          <button type="button" className="nt-sc-adj" onClick={() => live.bumpScore(side, -1)} disabled={score <= 0} aria-label={tr('{name}: hisobni kamaytirish', { name })}>−</button>
+          <button type="button" className="nt-sc-adj" onClick={() => live.bumpScore(side, -1)} disabled={score <= Math.max(0, logged)}
+            title={logged > 0 && score <= logged ? tr('{n} ta gol kiritilgan — kamaytirish uchun golni “Tahrirlash”da o‘chiring', { n: logged }) : undefined}
+            aria-label={tr('{name}: hisobni kamaytirish', { name })}>−</button>
           <div className="sc nt-tab" key={score}>{score}</div>
           <button type="button" className="nt-sc-adj" onClick={() => live.bumpScore(side, 1)} aria-label={tr('{name}: hisobni oshirish', { name })}>+</button>
         </div>
@@ -425,7 +438,10 @@ function LiveDesk({ m, onChanged }) {
                 <button className={'nt-desk-btn' + (on && pick.kind === 'goal' ? ' act' : '')} onClick={() => setPick({ kind: 'goal', side })}><BallGlyph size={15} /> {tr('Gol')}</button>
                 <button className={'nt-desk-btn' + (on && pick.kind === 'sub' ? ' act' : '')} onClick={() => setPick({ kind: 'sub', side })}><SubGlyph size={15} /> {tr('Almashtirish')}</button>
               </>
-            : <button className="nt-desk-btn" onClick={() => live.bumpScore('a', 1)}><BallGlyph size={15} /> {tr('Raqib goli')}</button>}
+            : <>
+                <button className="nt-desk-btn" onClick={() => live.bumpScore('a', 1)}><BallGlyph size={15} /> {tr('Raqib goli')}</button>
+                {ownGoals && <button className={'nt-desk-btn' + (on && pick.ownOnly ? ' act' : '')} onClick={() => setPick({ kind: 'goal', side: 'a', ownOnly: true })}>{tr('Avtogol (bizniki)')}</button>}
+              </>}
         </div>
       </div>
     );
@@ -462,7 +478,10 @@ function LiveDesk({ m, onChanged }) {
 
       {pick && pick.kind === 'goal' && (
         <GoalPick key={'g' + pick.side} side={pick.side} team={pick.side === 'h' ? m.home_group_name : m.away_name} minute={minute}
-          onField={onField(sideGroup(pick.side))} onAdd={(side, a, b) => { live.addGoal(side, a, b); setPick(null); }} onCancel={() => setPick(null)} />
+          onField={pick.ownOnly ? [] : onField(sideGroup(pick.side))}
+          ownField={m.is_internal ? onField(sideGroup(pick.side === 'h' ? 'a' : 'h')) : (pick.side === 'a' ? onField(homeId) : [])}
+          kinds={pick.ownOnly ? [OWN_GOAL] : !ownGoals ? [GOAL] : m.is_internal ? [GOAL, OWN_GOAL] : [GOAL, OPP_OWN_GOAL]}
+          onAdd={(side, a, b, k) => { live.addGoal(side, a, b, k); setPendingGoals((p) => ({ ...p, [side]: p[side] + 1 })); setPick(null); }} onCancel={() => setPick(null)} />
       )}
       {pick && pick.kind === 'sub' && (
         <SubPick key={'s' + pick.side} side={pick.side} team={pick.side === 'h' ? m.home_group_name : m.away_name} minute={minute}
@@ -476,20 +495,35 @@ function LiveDesk({ m, onChanged }) {
   );
 }
 
-function GoalPick({ side, team, minute, onField, onAdd, onCancel }) {
+/**
+ * A goal for `side`. kinds: GOAL (scorer from `onField`), OWN_GOAL (a player from `ownField` — the other
+ * team — put it into their own net), OPP_OWN_GOAL (external opponent's own goal, no scorer).
+ */
+function GoalPick({ side, team, minute, onField, ownField = [], kinds = [GOAL], onAdd, onCancel }) {
+  const [kind, setKind] = React.useState(kinds[0]);
   const [scorer, setScorer] = React.useState('');
   const [assist, setAssist] = React.useState('');
-  const opts = onField.map((p) => ({ value: String(p.student_id), label: p.student_name }));
+  const list = kind === OWN_GOAL ? ownField : onField;
+  const opts = list.map((p) => ({ value: String(p.student_id), label: p.student_name }));
+  const needsScorer = kind !== OPP_OWN_GOAL;
+  const kindLabel = (k) => (k === GOAL ? tr('Gol') : k === OWN_GOAL ? tr('Avtogol (o‘z darvozasiga)') : tr('Avtogol (raqib)'));
   return (
     <div className="nt-pick">
       <div className="nt-pick-h"><BallGlyph size={15} /> <b className="nt-tab">{tr('Gol · {m}’', { m: minute })}</b><span>{team}</span></div>
-      <div className="nt-pick-row">
-        <div className="f"><label>{tr('Gol urgan')}</label><SearchableSelect value={scorer} onChange={setScorer} options={opts} placeholder={tr('O‘yinchini tanlang')} /></div>
-        <div className="f"><label>{tr('Assist')}</label><SearchableSelect value={assist} onChange={setAssist} options={[{ value: '', label: tr('Assist yo‘q') }, ...opts.filter((o) => o.value !== scorer)]} placeholder={tr('Ixtiyoriy')} /></div>
-      </div>
+      {kinds.length > 1 && (
+        <Choice value={kind} onChange={(v) => { setKind(v); setScorer(''); setAssist(''); }} ariaLabel={tr('Gol turi')} className="nt-gkind"
+          options={kinds.map((k) => ({ value: k, label: kindLabel(k) }))} />
+      )}
+      {needsScorer && opts.length === 0 && <div className="nt-muted">{tr('Maydonda o‘yinchi yo‘q — avval “Tahrirlash”da tarkibni (Asosiy) belgilang.')}</div>}
+      {needsScorer
+        ? <div className="nt-pick-row">
+            <div className="f"><label>{kind === OWN_GOAL ? tr('Avtogol urgan') : tr('Gol urgan')}</label><SearchableSelect value={scorer} onChange={setScorer} options={opts} placeholder={tr('O‘yinchini tanlang')} /></div>
+            {kind === GOAL && <div className="f"><label>{tr('Assist')}</label><SearchableSelect value={assist} onChange={setAssist} options={[{ value: '', label: tr('Assist yo‘q') }, ...opts.filter((o) => o.value !== scorer)]} placeholder={tr('Ixtiyoriy')} /></div>}
+          </div>
+        : <div className="nt-muted">{tr('Raqib o‘z darvozasiga urdi — gol {team} hisobiga qo‘shiladi, golchi yozilmaydi.', { team })}</div>}
       <div className="nt-pick-acts">
         <button className="btn ghost" onClick={onCancel}>{tr('Bekor')}</button>
-        <button className="btn primary" onClick={() => onAdd(side, scorer, assist)} disabled={!scorer}><I.Check size={15} /> {tr('Golni qo‘shish')}</button>
+        <button className="btn primary" onClick={() => onAdd(side, scorer, assist, kind)} disabled={needsScorer && !scorer}><I.Check size={15} /> {tr('Golni qo‘shish')}</button>
       </div>
     </div>
   );
