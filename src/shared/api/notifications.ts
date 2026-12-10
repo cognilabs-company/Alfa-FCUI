@@ -29,3 +29,7 @@ export async function apiGetSmsLog(params = {}) {
   const q = buildQuery(params, ['limit', 'offset', 'kind', 'status']);
   return apiFetch(`/notifications/sms/log${q ? '?' + q : ''}`);
 }
+
+export async function apiGetSmsSchedule() {
+  return apiFetch('/notifications/sms/schedule');
+}

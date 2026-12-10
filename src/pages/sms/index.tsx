@@ -10,6 +10,7 @@ import {
   apiGetSmsStatus, apiUpdateSmsSettings, apiPreviewDebtReminders, apiSendDebtReminders, apiRefreshSmsBalance,
 } from '@/shared/api/notifications';
 import { SmsLogModal } from './log';
+import { SmsScheduleModal, useSmsSchedule, nextOf, nextRunLabel } from './schedule';
 
 const SCENARIOS = ['before_due', 'overdue', 'next_month'];
 
@@ -20,7 +21,7 @@ const SCENARIOS = ['before_due', 'overdue', 'next_month'];
  */
 export function SmsScreen() {
   const I = Icon;
-  const { t } = useT();
+  const { t, lang } = useT();
   const [status, setStatus] = React.useState(null);
   const [unavailable, setUnavailable] = React.useState(false);
   const [saving, setSaving] = React.useState('');
@@ -33,6 +34,8 @@ export function SmsScreen() {
   const [logVersion, setLogVersion] = React.useState(0);
   const [balanceBusy, setBalanceBusy] = React.useState(false);
   const [logOpen, setLogOpen] = React.useState(false);
+  const [schedOpen, setSchedOpen] = React.useState(false);
+  const schedule = useSmsSchedule();
 
   React.useEffect(() => {
     apiGetSmsStatus()
@@ -132,6 +135,11 @@ export function SmsScreen() {
         </div>
         {status && 'balance' in status && (
           <div className="page-actions">
+            {schedule !== false && (
+              <button type="button" className="btn" onClick={() => setSchedOpen(true)}>
+                <I.Calendar size={15}/> {t('sms_sched_title')}
+              </button>
+            )}
             <button type="button" className="btn" onClick={() => setLogOpen(true)}>
               <I.ListChecks size={15}/> {t('sms_log_title')}
             </button>
@@ -171,9 +179,11 @@ export function SmsScreen() {
           </div>
           <div className="sms-auto">
             {[
-              ['auto_debt_enabled', I.Receipt, 'sms_auto_debt', 'sms_auto_debt_hint'],
-              ['auto_greetings_enabled', I.Sparkle, 'sms_auto_greet', 'sms_auto_greet_hint'],
-            ].map(([key, Ic, title, hint]) => (
+              ['auto_debt_enabled', I.Receipt, 'sms_auto_debt', 'sms_auto_debt_hint', 'debt'],
+              ['auto_greetings_enabled', I.Sparkle, 'sms_auto_greet', 'sms_auto_greet_hint', 'greeting'],
+            ].map(([key, Ic, title, hint, cat]) => {
+              const next = status[key] && nextOf(schedule, cat);
+              return (
               <div key={key} className={'opt-card' + (status[key] ? ' on' : '')}>
                 <label className="switch" title={t(title)}>
                   <input type="checkbox" checked={!!status[key]} disabled={saving === key}
@@ -183,9 +193,15 @@ export function SmsScreen() {
                 <div className="opt-text">
                   <div className="opt-title"><Ic size={16}/> {t(title)} · {status[key] ? t('sms_on') : t('sms_off')}</div>
                   <div className="opt-desc">{t(hint)}</div>
+                  {next && (
+                    <div className="opt-next">
+                      {t('sms_sched_next').replace('{when}', `${nextRunLabel(next, lang)} · ${t('sms_sched_key_' + next.key)}`)}
+                    </div>
+                  )}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -280,6 +296,7 @@ export function SmsScreen() {
         )}
       </div>
 
+      <SmsScheduleModal open={schedOpen} onClose={() => setSchedOpen(false)} schedule={schedule} flags={status}/>
       <SmsLogModal open={logOpen} onClose={() => setLogOpen(false)} version={logVersion}/>
     </div>
   );

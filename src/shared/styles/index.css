@@ -4777,3 +4777,14 @@ button.choice { font-family: inherit; min-height: 38px; padding: 0 6px; }
 .sms-st.bad { color: var(--danger); }
 .sms-log-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .page-actions:has(.sms-balance) { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sms-sched-flags { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.sms-sched-flag { font-size: 12.5px; font-weight: 700; padding: 5px 10px; border-radius: 999px; background: var(--bg-soft, rgba(0,0,0,.05)); color: var(--text-muted, #777); }
+.sms-sched-flag.on { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); }
+.sms-st.off { color: var(--text-muted, #888); }
+.sms-sched-text { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+.sms-sched-text .chip { align-self: flex-start; }
+.sms-sched-text .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sms-sched-text small { color: var(--text-muted, #888); text-decoration: underline dotted; }
+.sms-sched-text:focus-visible { outline: 2px solid var(--primary, #9c3); outline-offset: 3px; border-radius: 6px; }
+.sms-sched-note { display: flex; gap: 6px; align-items: flex-start; margin-top: 12px; font-size: 12.5px; color: var(--text-muted, #777); }
+.opt-next { margin-top: 6px; font-size: 12px; font-weight: 700; }
