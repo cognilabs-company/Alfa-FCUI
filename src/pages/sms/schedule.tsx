@@ -52,7 +52,13 @@ export function SmsScheduleModal({ open, onClose, schedule, flags }) {
   const { t, lang } = useT();
   const [openKey, setOpenKey] = React.useState('');
   if (!open) return null;
-  const items = schedule?.items || [];
+  const all = schedule?.items || [];
+  // Debt reminders in calendar order (3 → 15 → 25), holidays soonest first:
+  // one list sorted by next run put "3rd of the month" after New Year.
+  const groups = [
+    ['debt', 'sms_auto_debt', all.filter(it => it.category === 'debt').sort((a, b) => (a.day ?? 0) - (b.day ?? 0))],
+    ['greeting', 'sms_auto_greet', all.filter(it => it.category === 'greeting').sort((a, b) => String(a.next_run).localeCompare(String(b.next_run)))],
+  ].filter(([, , list]) => list.length);
   const on = it => !!flags?.[it.category === 'debt' ? 'auto_debt_enabled' : 'auto_greetings_enabled'];
 
   return (
@@ -61,13 +67,6 @@ export function SmsScheduleModal({ open, onClose, schedule, flags }) {
         <div className="chart-empty">{schedule === null ? t('loading') : t('sms_unavailable')}</div>
       ) : (
         <>
-          <div className="sms-sched-flags">
-            {[['auto_debt_enabled', 'sms_auto_debt'], ['auto_greetings_enabled', 'sms_auto_greet']].map(([k, label]) => (
-              <span key={k} className={'sms-sched-flag' + (flags?.[k] ? ' on' : '')}>
-                {t(label)} · {flags?.[k] ? t('sms_on') : t('sms_off')}
-              </span>
-            ))}
-          </div>
           <div className="table-scroll">
             <table className="table">
               <thead>
@@ -79,8 +78,12 @@ export function SmsScheduleModal({ open, onClose, schedule, flags }) {
                   <th>{t('sms_col_message')}</th>
                 </tr>
               </thead>
-              <tbody>
-                {items.map(it => {
+              {groups.map(([cat, label, list]) => (
+              <tbody key={cat}>
+                <tr className="static sms-sched-group">
+                  <td colSpan={5}>{t(label)} · {flags?.[cat === 'debt' ? 'auto_debt_enabled' : 'auto_greetings_enabled'] ? t('sms_on') : t('sms_off')}</td>
+                </tr>
+                {list.map(it => {
                   const id = it.category + ':' + it.key;
                   const expanded = openKey === id;
                   const active = on(it);
@@ -113,6 +116,7 @@ export function SmsScheduleModal({ open, onClose, schedule, flags }) {
                   );
                 })}
               </tbody>
+              ))}
             </table>
           </div>
           {schedule.note_uz && lang !== 'ru' && <div className="sms-sched-note"><Icon.Info size={14}/> {schedule.note_uz}</div>}

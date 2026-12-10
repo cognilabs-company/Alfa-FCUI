@@ -4788,3 +4788,4 @@ button.choice { font-family: inherit; min-height: 38px; padding: 0 6px; }
 .sms-sched-text:focus-visible { outline: 2px solid var(--primary, #9c3); outline-offset: 3px; border-radius: 6px; }
 .sms-sched-note { display: flex; gap: 6px; align-items: flex-start; margin-top: 12px; font-size: 12.5px; color: var(--text-muted, #777); }
 .opt-next { margin-top: 6px; font-size: 12px; font-weight: 700; }
+.sms-sched-group td { background: var(--bg-soft, rgba(0,0,0,.04)); font-size: 12px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; color: var(--text-muted, #666); padding-top: 10px; padding-bottom: 10px; }
