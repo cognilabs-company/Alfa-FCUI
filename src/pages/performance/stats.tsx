@@ -1,14 +1,16 @@
 // @ts-nocheck
 /* Statistika — season KPIs, goals by month (diverging), groups table with form, top boards. */
 import React from 'react';
-import { summarize, forGroup, outcome, outWord, aggregatePeople, fmtLong, matchMonth, monthName, monthShort, initials } from './lib';
+import { summarize, typedSummary, forGroup, outcome, outWord, aggregatePeople, fmtLong, matchMonth, monthName, monthShort, initials } from './lib';
 import { Count, Ring, Crest, ResultMark, CardHead } from './ui';
 import { Icon } from '@/shared/ui/icons';
 import { tr } from './i18n';
 
-export function StatsView({ matches, groups }) {
+export function StatsView({ matches, groups, gid = null, matchType = 'all' }) {
   const played = matches.filter((m) => m.home_score != null && m.status !== 'scheduled');
-  const sm = summarize(played, null);
+  const sm = typedSummary(played, gid, matchType);
+  const rec = sm.record ?? sm.n;                 // matches the W/D/L record is built from
+  const totalMode = sm.noRecord;                 // internal games, all groups: only goal totals make sense
 
   const scorers = React.useMemo(() => aggregatePeople(played, 'goal'), [played]);
   const assisters = React.useMemo(() => aggregatePeople(played, 'assist'), [played]);
@@ -25,11 +27,15 @@ export function StatsView({ matches, groups }) {
     const map = {};
     played.forEach((m) => {
       const mm = matchMonth(m); if (!mm) return;
+      if (!gid && !totalMode && m.is_internal) return;   // both types, no group: the record is external only
       if (!map[mm]) map[mm] = { mm, gf: 0, ga: 0, n: 0 };
-      map[mm].gf += m.home_score ?? 0; map[mm].ga += m.away_score ?? 0; map[mm].n++;
+      if (gid) { const r = forGroup(m, gid); map[mm].gf += r.gf; map[mm].ga += r.ga; }
+      else if (totalMode) map[mm].gf += (m.home_score ?? 0) + (m.away_score ?? 0);
+      else { map[mm].gf += m.home_score ?? 0; map[mm].ga += m.away_score ?? 0; }
+      map[mm].n++;
     });
     return Object.values(map).sort((a, b) => a.mm - b.mm);
-  }, [played]);
+  }, [played, gid, totalMode]);
 
   if (played.length === 0) {
     return (
@@ -40,14 +46,32 @@ export function StatsView({ matches, groups }) {
     );
   }
 
-  const winPct = sm.n ? Math.round((sm.w / sm.n) * 100) : 0;
-  const csPct = sm.n ? Math.round((sm.cs / sm.n) * 100) : 0;
+  const winPct = rec ? Math.round((sm.w / rec) * 100) : 0;
+  const csPct = rec ? Math.round((sm.cs / rec) * 100) : 0;
   const gTot = (sm.gf + sm.ga) || 1;
-  const avg = (v) => (sm.n ? (v / sm.n).toFixed(1) : '0.0');
+  const avg = (v, n = rec) => (n ? (v / n).toFixed(1) : '0.0');
 
   return (
     <>
-      <div className="nt-kpis">
+      {totalMode
+        ? <div className="nt-kpis" data-testid="stats-kpis">
+            <article className="nt-kpi na" style={{ '--i': 0 }}>
+              <div className="k"><Icon.Trophy size={15} /> {tr('G‘alaba ulushi')}</div>
+              <div className="big nt-tab"><b>—</b></div>
+              <p className="cs-tx">{tr('Ichki o‘yinda bir guruhimiz yutsa, boshqasi yutqazadi — guruhni tanlang, uning natijasi chiqadi.')}</p>
+            </article>
+            <article className="nt-kpi" style={{ '--i': 1 }}>
+              <div className="k"><Icon.Ball size={15} /> {tr('Gollar')}</div>
+              <div className="big nt-tab"><b><Count n={sm.goals} /></b></div>
+              <div className="sub">{tr('jami, ikkala guruh')}</div>
+            </article>
+            <article className="nt-kpi" style={{ '--i': 2 }}>
+              <div className="k"><Icon.Activity size={15} /> {tr('O‘yin boshiga')}</div>
+              <dl className="avgs nt-tab"><div><dt>{tr('Gollar')}</dt><dd>{avg(sm.goals, sm.n)}</dd></div></dl>
+              <div className="sub">{tr('{n} ta yakunlangan o‘yin', { n: sm.n })}</div>
+            </article>
+          </div>
+        : <div className="nt-kpis" data-testid="stats-kpis">
         <article className="nt-kpi" style={{ '--i': 0 }}>
           <div className="k"><Icon.Trophy size={15} /> {tr('G‘alaba ulushi')}</div>
           <div className="row">
@@ -58,6 +82,7 @@ export function StatsView({ matches, groups }) {
               <li><i className="l" />{tr('Mag‘lubiyat')}<b>{sm.l}</b></li>
             </ul>
           </div>
+          {sm.internalLeftOut > 0 && <div className="sub">{tr('{n} ta ichki o‘yin hisobga olinmagan', { n: sm.internalLeftOut })}</div>}
         </article>
 
         <article className="nt-kpi" style={{ '--i': 1 }}>
@@ -81,12 +106,12 @@ export function StatsView({ matches, groups }) {
             <div><dt>{tr('Urilgan')}</dt><dd>{avg(sm.gf)}</dd></div>
             <div><dt>{tr('O‘tkazilgan')}</dt><dd>{avg(sm.ga)}</dd></div>
           </dl>
-          <div className="sub">{tr('{n} ta yakunlangan o‘yin', { n: sm.n })}</div>
+          <div className="sub">{tr('{n} ta yakunlangan o‘yin', { n: rec })}</div>
         </article>
-      </div>
+      </div>}
 
       <div className="nt-stats-grid">
-        <MonthChart rows={byMonth} />
+        <MonthChart rows={byMonth} total={totalMode} />
         <section className="nt-card nt-gtable">
           <CardHead icon={Icon.Trophy} tone="hot" k={tr('Reyting')} title={tr('Guruhlar jadvali')}>
             <span className="nt-card-note">{tr('G‘alaba 3 · durang 1 ochko')}</span>
@@ -121,13 +146,14 @@ export function StatsView({ matches, groups }) {
 }
 
 /* goals for (up) / against (down) per month — one baseline, values labelled */
-function MonthChart({ rows }) {
+function MonthChart({ rows, total = false }) {
   const max = Math.max(1, ...rows.map((r) => Math.max(r.gf, r.ga)));
   const [hover, setHover] = React.useState(null);
   return (
     <section className="nt-card nt-mchart">
-      <CardHead icon={Icon.ChartBar} tone="blue" k={tr('Oylar kesimida')} title={tr('Urilgan va o‘tkazilgan gollar')}>
-        <div className="nt-legend"><span><i className="sw f" />{tr('Urildi')}</span><span><i className="sw a" />{tr('O‘tkazildi')}</span></div>
+      <CardHead icon={Icon.ChartBar} tone="blue" k={tr('Oylar kesimida')} title={total ? tr('Ichki o‘yinlardagi gollar') : tr('Urilgan va o‘tkazilgan gollar')}>
+        <div className="nt-legend">{total ? <span><i className="sw f" />{tr('Jami gollar')}</span>
+          : <><span><i className="sw f" />{tr('Urildi')}</span><span><i className="sw a" />{tr('O‘tkazildi')}</span></>}</div>
       </CardHead>
       <div className="nt-mchart-plot" style={{ '--n': rows.length }} onMouseLeave={() => setHover(null)}>
         <span className="base" aria-hidden="true" />

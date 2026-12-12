@@ -34,10 +34,15 @@ export function periodLabel(p) {
   }
 }
 
-export function FilterBar({ period, setPeriod, group, setGroup, groups, seasonYear, seasonMatches, count }) {
+export function FilterBar({ period, setPeriod, group, setGroup, groups, matchType, setMatchType, seasonYear, seasonMatches, count }) {
   const [open, setOpen] = React.useState(false);
   const btnRef = React.useRef(null);
-  const active = isPeriodActive(period) || group !== 'all';
+  const active = isPeriodActive(period) || group !== 'all' || matchType !== 'ext';
+  const typeOptions = [
+    { value: 'ext', label: tr('Tashqi raqib') },
+    { value: 'int', label: tr('Ichki o‘yinlar') },
+    { value: 'all', label: tr('Hammasi') },
+  ];
   const groupOptions = [{ value: 'all', label: tr('Barcha guruhlar') }, ...groups.map((g) => ({ value: String(g.id), label: g.name }))];
   return (
     <div className="nt-filterbar" role="group" aria-label={tr('Filtrlar')}>
@@ -51,10 +56,19 @@ export function FilterBar({ period, setPeriod, group, setGroup, groups, seasonYe
         <span className="k">{tr('Guruh')}</span>
         <SearchableSelect value={group} onChange={setGroup} options={groupOptions} style={{ minWidth: 210 }} />
       </div>
+      <div className="nt-filter">
+        <span className="k">{tr('O‘yin turi')}</span>
+        <div className="nt-typeseg" role="radiogroup" aria-label={tr('O‘yin turi')} data-testid="type-filter">
+          {typeOptions.map((o) => (
+            <button key={o.value} type="button" role="radio" aria-checked={matchType === o.value}
+              className={'nt-typeseg-b' + (matchType === o.value ? ' on' : '')} onClick={() => setMatchType(o.value)}>{o.label}</button>
+          ))}
+        </div>
+      </div>
       <span className="grow" />
       <span className="nt-filter-cnt nt-tab">{tr('{n} ta o‘yin', { n: count })}</span>
       {active && (
-        <button type="button" className="btn sm ghost" onClick={() => { setPeriod({ kind: 'all' }); setGroup('all'); }}>
+        <button type="button" className="btn sm ghost" onClick={() => { setPeriod({ kind: 'all' }); setGroup('all'); setMatchType('ext'); }}>
           <I.X size={14} /> {tr('Tozalash')}
         </button>
       )}

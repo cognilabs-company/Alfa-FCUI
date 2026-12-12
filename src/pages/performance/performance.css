@@ -1123,3 +1123,21 @@ span.mini { display: inline-grid; place-items: center; width: 26px; height: 26px
   .nt-acc-inner, .nt-acc.open .nt-acc-inner { padding-left: 12px; padding-right: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .nt-acc-body, .nt-acc-chev { transition: none; } }
+
+/* ---------------- match type filter (external / internal / all) ---------------- */
+.nt-typeseg { display: inline-flex; gap: 4px; height: 40px; padding: 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.nt-typeseg-b { height: 100%; padding: 0 12px; border: 0; border-radius: 7px; background: none; color: var(--text-2); font: 700 13px/1 var(--font-sans); cursor: pointer; white-space: nowrap;
+  transition: background 120ms var(--ease), color 120ms var(--ease); }
+.nt-typeseg-b:hover { color: var(--text); background: color-mix(in srgb, var(--text) 5%, transparent); }
+.nt-typeseg-b.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 0 var(--border-strong), 0 2px 8px -4px rgba(0, 0, 0, 0.25); }
+.nt-typeseg-b:focus-visible { outline: none; box-shadow: var(--ring); }
+@media (max-width: 720px) {
+  .nt-filterbar .nt-filter:has(.nt-typeseg) { flex: 1 1 100%; }
+  .nt-typeseg { width: 100%; }
+  .nt-typeseg-b { flex: 1; padding: 0 6px; font-size: 12.5px; }
+}
+/* header: which matches the numbers come from; "—" where a W/D/L would be meaningless */
+.nt-keys-note { margin: -8px 0 18px; padding: 0 2px; font-size: 12.5px; color: var(--nt-stage-muted, var(--muted)); }
+.nt-key.na b { opacity: 0.55; }
+.nt-key.na .s { white-space: normal; line-height: 1.35; }
+.nt-kpi.na .big b { opacity: 0.5; }
