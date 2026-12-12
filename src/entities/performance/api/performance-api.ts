@@ -21,11 +21,31 @@ export async function getGroupMatches(groupId: string | number, seasonYear: numb
 // Reuse the existing performance-table rows as a group roster (student list)
 // for the "add match" lineup builder.
 export async function getGroupRoster(groupId: string | number, seasonYear: number): Promise<Array<{ student_id: number; student_name: string }>> {
+  // Dedicated roster endpoint works for ANY active group (needed for the away
+  // side of an internal match against a group the coach does not own).
+  try {
+    const { data } = await http.get<ApiResponse<Array<{ student_id: number; student_name: string }>>>(
+      `/coach/groups/${groupId}/roster`,
+    );
+    const list = data?.data;
+    if (Array.isArray(list)) return list;
+  } catch { /* older backend: fall back to the performance-table rows below */ }
   const { data } = await http.get<ApiResponse<GroupPerformanceTable & { rows: Array<{ student_id: number; student_name: string }> }>>(
     `/coach/groups/${groupId}/performance-table`,
     { params: { season_year: seasonYear } },
   );
   return (data?.data as any)?.rows ?? [];
+}
+
+// All active academy groups (for the internal-match opponent picker). Any coach
+// may list them; falls back to the role-scoped merge on an older backend.
+export async function getAllGroups(): Promise<CoachGroup[]> {
+  try {
+    const { data } = await http.get<ApiResponse<CoachGroup[]>>('/coach/all-groups');
+    const list = data?.data;
+    if (Array.isArray(list) && list.length) return list;
+  } catch { /* older backend without /coach/all-groups */ }
+  return getCoachGroups();
 }
 
 // The performance table is used by coaches, head coaches and admins, but each

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import {
-  getCoachGroups, getGroupPerformanceTable,
+  getCoachGroups, getAllGroups, getGroupPerformanceTable,
   getAllMatches, getGroupMatches, getGroupRoster, getOwnGoalSupport,
 } from '../../../entities/performance/api/performance-api';
 
@@ -8,6 +8,15 @@ export function useCoachGroupsQuery() {
   return useQuery({
     queryKey: ['coach-groups'],
     queryFn: getCoachGroups,
+    staleTime: 60_000,
+  });
+}
+
+// All academy groups — used only as the internal-match opponent choices.
+export function useAllGroupsQuery() {
+  return useQuery({
+    queryKey: ['all-groups'],
+    queryFn: getAllGroups,
     staleTime: 60_000,
   });
 }
