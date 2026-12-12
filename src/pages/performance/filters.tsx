@@ -71,11 +71,19 @@ function PeriodPanel({ period, setPeriod, seasonYear, seasonMatches, anchorRef, 
   const sheet = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 640px)').matches;
   const monthsWithMatches = React.useMemo(() => new Set(seasonMatches.map(matchMonth).filter(Boolean)), [seasonMatches]);
 
+  // The panel is position:fixed in a portal, so it must follow the button while the page
+  // (or any scroll container) scrolls; otherwise it stays put and "floats" over the content.
   React.useLayoutEffect(() => {
     if (sheet) return;
-    const r = anchorRef.current?.getBoundingClientRect();
-    if (!r) return;
-    setPos({ top: r.bottom + 8, left: Math.min(Math.max(r.left, 8), window.innerWidth - W - 8), maxHeight: Math.max(280, window.innerHeight - r.bottom - 20) });
+    const place = () => {
+      const r = anchorRef.current?.getBoundingClientRect();
+      if (!r) return;
+      setPos({ top: r.bottom + 8, left: Math.min(Math.max(r.left, 8), window.innerWidth - W - 8), maxHeight: Math.max(280, window.innerHeight - r.bottom - 20) });
+    };
+    place();
+    const onScroll = (e) => { if (!popRef.current?.contains(e.target)) place(); };
+    window.addEventListener('scroll', onScroll, true);
+    return () => window.removeEventListener('scroll', onScroll, true);
   }, [sheet]);
 
   React.useEffect(() => {
