@@ -13,7 +13,7 @@ import React from 'react';
 import './performance.css';
 import { Icon } from '@/shared/ui/icons';
 import { apiDeletePerformanceMatch } from '@/shared/api';
-import { useCoachGroupsQuery, useAllMatchesQuery, useOwnGoalSupportQuery } from '@/features/performance-table/model/use-performance-table';
+import { useCoachGroupsQuery, useAllGroupsQuery, useAllMatchesQuery, useOwnGoalSupportQuery } from '@/features/performance-table/model/use-performance-table';
 import { SearchableSelect } from '@/shared/ui/controls';
 import { notify, confirmDialog } from '@/shared/ui/dialogs';
 import { useQueryClient } from '@tanstack/react-query';
@@ -44,6 +44,9 @@ export function PerformanceTable() {
 
   const groupsQuery = useCoachGroupsQuery();
   const groups = groupsQuery.data || [];
+  // All academy groups — only to let an internal match be played against any group.
+  const allGroupsQuery = useAllGroupsQuery();
+  const allGroups = (allGroupsQuery.data && allGroupsQuery.data.length) ? allGroupsQuery.data : groups;
   const gid = groupF === 'all' ? null : Number(groupF);
 
   const allQuery = useAllMatchesQuery(seasonYear, true);
@@ -101,7 +104,7 @@ export function PerformanceTable() {
   }
   if (form) {
     return <div className="nt-page" ref={rootRef}>
-      <MatchForm groups={groups} seasonYear={seasonYear} initial={form.mode === 'edit' ? form.match : null}
+      <MatchForm groups={groups} oppGroups={allGroups} seasonYear={seasonYear} initial={form.mode === 'edit' ? form.match : null}
         defaultGroupId={gid || groups[0]?.id}
         ownGoals={ownGoals}
         legacyDuration={(allQuery.data || []).length > 0 && !(allQuery.data || []).some(apiHasDuration)}

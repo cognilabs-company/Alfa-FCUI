@@ -169,7 +169,7 @@ export function openFormAfterReload() {
   } catch { return null; }
 }
 
-export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyDuration = false, ownGoals = false, onCancel, onDone }) {
+export function MatchForm({ groups, oppGroups, seasonYear, initial, defaultGroupId, legacyDuration = false, ownGoals = false, onCancel, onDone }) {
   const editing = Boolean(initial);
   const initType = initial ? (initial.is_internal ? 'int' : 'ext') : 'ext';
   const [type, setType] = React.useState(initType);
@@ -375,7 +375,9 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
   const scoreShort = { h: goalCount.h > (Number(homeScore) || 0), a: goalCount.a > (Number(awayScore) || 0) };
 
   const groupOptions = groups.map((g) => ({ value: String(g.id), label: g.name }));
-  const oppOptions = groups.filter((g) => g.id !== groupId).map((g) => ({ value: String(g.id), label: g.name }));
+  // Opponent of an internal match can be ANY academy group, not only the coach's own.
+  const oppSource = (oppGroups && oppGroups.length) ? oppGroups : groups;
+  const oppOptions = oppSource.filter((g) => g.id !== groupId).map((g) => ({ value: String(g.id), label: g.name }));
 
   // a minute past the set length is allowed (stoppage time) but flagged
   const durN = validDuration(duration) ? Number(duration) : null;
@@ -549,7 +551,7 @@ export function MatchForm({ groups, seasonYear, initial, defaultGroupId, legacyD
   }
 
   const groupName = (groups.find((g) => g.id === groupId) || {}).name || tr('Biz');
-  const awayLabel = type === 'int' ? ((groups.find((g) => g.id === opponentGroupId) || {}).name || tr('Ikkinchi guruh')) : (opponent || tr('Raqib'));
+  const awayLabel = type === 'int' ? ((oppSource.find((g) => g.id === opponentGroupId) || {}).name || tr('Ikkinchi guruh')) : (opponent || tr('Raqib'));
   const overHint = tr('O‘yin davomiyligi {n}’ — qo‘shilgan vaqtmi?', { n: maxMin });
   // after the first failed save the problem list stays live (bottom-bar chip + count on the save button)
   const problems = attempted ? saveProblems() : [];
