@@ -164,3 +164,27 @@ export async function apiGetStudentForContract(id) {
 export async function apiUploadStudentPhoto(id, formData) {
   return apiFetch(`/students/${id}/photo`, { method: 'POST', body: formData });
 }
+
+/* ---------------- Student freeze ("muzlatish") — NEW backend contract ----------------
+ * Not in prod yet (2026-12-14). The UI only shows when the API lists these paths in
+ * /openapi.json (see shared/lib/freeze.ts → useFreezeSupport). Full contract:
+ * docs/BACKEND_TALABLAR.md §1.
+ *   GET    /students/{id}/freezes                      → StudentFreezeRead[]
+ *   POST   /students/{id}/freezes                      {start_date, end_date|null, reason|null}
+ *   POST   /students/{id}/freezes/{freeze_id}/end      {resume_date} first active day; end_date = resume_date − 1
+ *   DELETE /students/{id}/freezes/{freeze_id}          (cancel a freeze that hasn't started)
+ *   StudentRead: is_frozen, frozen_from, frozen_until (null = open-ended)
+ *   GET    /students?frozen=true|false                 filter
+ */
+export async function apiGetStudentFreezes(id) {
+  return apiFetch(`/students/${id}/freezes`);
+}
+export async function apiCreateStudentFreeze(id, body) {
+  return apiFetch(`/students/${id}/freezes`, { method: 'POST', body: JSON.stringify(body) });
+}
+export async function apiEndStudentFreeze(id, freezeId, body) {
+  return apiFetch(`/students/${id}/freezes/${freezeId}/end`, { method: 'POST', body: JSON.stringify(body) });
+}
+export async function apiCancelStudentFreeze(id, freezeId) {
+  return apiFetch(`/students/${id}/freezes/${freezeId}`, { method: 'DELETE' });
+}

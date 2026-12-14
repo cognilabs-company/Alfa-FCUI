@@ -1,5 +1,6 @@
 // @ts-nocheck
 import React from 'react';
+import { isFrozenOn } from '@/shared/lib/freeze';
 import { Icon } from '@/shared/ui/icons';
 import {
   apiGetGroups, apiGetHeadCoachGroups, apiGetGroup, apiGetGroupStudents, apiCreateGroup, apiUpdateGroup, apiDeleteGroup, apiDeleteGroupsBulk,
@@ -39,7 +40,13 @@ export function AttendanceMark({ sessionId, onBack }) {
       setSession(sess);
       if (sess?.group_id) {
         const stuRes = await apiGetGroupStudents(sess.group_id);
-        const active = (stuRes?.data || []).filter(s => s.status === 'active');
+        // a frozen student is not marked on the session's day (freeze, docs/BACKEND_TALABLAR.md §1)
+        // (a student who already has a mark for this session stays, so saved attendance never disappears)
+        const raw = sess.date || sess.session_date || sess.start_time || '';
+        const ts = /T\d/.test(String(raw)) ? new Date(raw) : null;
+        const sessDay = ts && !isNaN(ts) ? `${ts.getFullYear()}-${String(ts.getMonth() + 1).padStart(2, '0')}-${String(ts.getDate()).padStart(2, '0')}` : (String(raw).slice(0, 10) || undefined);
+        const marked = new Set((sess.attendances || []).map(a => a?.student_id));
+        const active = (stuRes?.data || []).filter(s => s.status === 'active' && (marked.has(s.id) || !isFrozenOn(s, sessDay)));
         setStudents(active);
         // Nobody starts out marked — only what the session already holds is
         // restored, so an untouched student is visibly "not marked yet".

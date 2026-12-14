@@ -31,10 +31,16 @@ React 18 + Vite 5 SPA (JS-style TSX, most files `// @ts-nocheck`), TanStack Quer
 - Local UI checks: mock-API Playwright harness in `~/.cache/alfa-nt-harness/` (`harness.py`, `cards.py`, `flows.py`; vite on :5191).
 - Live desk (`useLiveSync`): optimistic local state, one request in flight, consecutive state PATCHes merged — never block a click on a request.
 
+## O‘quvchini muzlatish (freeze)
+- `src/pages/students/freeze.tsx` (`FreezeBadge`, `FreezeModal`, `FreezePanel`, end modal), `src/shared/lib/freeze.ts` (`useFreezeSupport` = OpenAPI has `/students/{student_id}/freezes`, `isFrozenOn(student, date)`), API in `shared/api/students.ts`. Whole UI hidden until the backend ships it. Contract + billing rules: `docs/BACKEND_TALABLAR.md` (one spec for all pending backend work).
+- End = `resume_date` (first active day; backend stores end_date = resume − 1). Frozen students are left out of attendance (session date; already-marked stay), Natijalar lineups (`useGroupRosterQuery(..., onDate)` → `rosterNotFrozen` by match date; saved players stay) and the group card's fallback active count. Frontend never computes money.
+- Harness: `freeze.py` (FREEZE=0 → hidden), `frozen_roster.py`.
+
 ## Conventions
 - Commit messages: conventional (`fix(performance): …`), end with Co-Authored-By line.
 - Every UI value must come from the API; no invented data.
 
 ## Open assumptions
+- Freeze backend is NOT in prod (2026-12-14): spec in `docs/BACKEND_TALABLAR.md` §1; partial months billed per day (proposal, awaiting backend/owner).
 - Own goals + goal validation are live in the backend since 2026-12-09 (migration 20261209_01): `MatchGoalInput.kind` ('goal' default|'own_goal'|'opponent_own_goal'), nullable `student_id`, `group_id` for opponent_own_goal; GoalRead always returns `kind`; `MatchRead.updated_at`. Backend rejects the same goal rules as the form (incl. goals > score, always) with English `detail` strings mapped in `src/shared/i18n/api-errors.ts` ("Goal N: …", "Score home/away …", "Substitution N: …"). Exact backend wording was not visible to us — patterns follow the handoff proposal; unknown "Goal N: …" texts fall back to a generic prefix.
 - `duration_minutes` is live in prod since 2026-12-07 (backend confirmed: always returned, `null` on PUT = clear, accepted by PATCH /state, finished matches backfilled from `live_minute`). The legacy shim (key absent → `live_minute` is the length; form copies the length into `live_minute`; live ±5 hidden) stays only as a fallback for an older backend — safe to delete later.

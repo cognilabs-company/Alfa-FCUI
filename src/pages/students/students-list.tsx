@@ -28,7 +28,12 @@ function loadSavedFilters() {
   try { return JSON.parse(sessionStorage.getItem(FILTERS_KEY)) || {}; } catch { return {}; }
 }
 
+import { FreezeBadge } from './freeze';
+import { useFreezeSupportQuery } from '@/shared/lib/freeze';
+
 export function StudentsList({ onOpen, onNew, onToast, onTab }) {
+  const freezeQ = useFreezeSupportQuery();
+  const freezeOn = Boolean(freezeQ.data);
   const I = Icon;
   const { t, tp } = useT();
   const [students, setStudents] = React.useState([]);
@@ -36,6 +41,8 @@ export function StudentsList({ onOpen, onNew, onToast, onTab }) {
   const [loading, setLoading] = React.useState(true);
   const [q, setQ] = React.useState(() => loadSavedFilters().q || '');
   const [status, setStatus] = React.useState(() => loadSavedFilters().status || 'all');
+  // a saved "Muzlatilgan" filter on a backend without freezes falls back to all statuses
+  React.useEffect(() => { if (freezeQ.isFetched && !freezeQ.data && status === 'frozen') setStatus('all'); }, [freezeQ.isFetched, freezeQ.data, status]);
   const [groupId, setGroupId] = React.useState(() => loadSavedFilters().groupId || '');
   const [selected, setSelected] = React.useState([]);
   const [page, setPage] = React.useState(() => loadSavedFilters().page || 1);
@@ -69,8 +76,9 @@ export function StudentsList({ onOpen, onNew, onToast, onTab }) {
     try {
       const params = { page, page_size: PAGE_SIZE };
       if (q) params.search = q;
-      // without a status the API returns only ACTIVE students
-      if (status !== 'all') params.status = status;
+      // without a status the API returns only ACTIVE students; frozen students are active ones with a freeze
+      if (status === 'frozen') params.frozen = true;
+      else if (status !== 'all') params.status = status;
       else params.include_archived = true;
       if (groupId) params.group_id = groupId;
       Object.assign(params, overrides);
@@ -91,7 +99,8 @@ export function StudentsList({ onOpen, onNew, onToast, onTab }) {
         const effGroup = overrides.group_id ?? groupId;
         const extra = (await roster()).filter((s) => {
           if (have.has(s.id)) return false;
-          if (effStatus !== 'all' && String(s.status || '').toLowerCase() !== String(effStatus).toLowerCase()) return false;
+          if (effStatus === 'frozen') { if (!s.is_frozen) return false; }
+          else if (effStatus !== 'all' && String(s.status || '').toLowerCase() !== String(effStatus).toLowerCase()) return false;
           if (effGroup && String(s.group_id) !== String(effGroup)) return false;
           const byDigits = qDigits.length >= 4 && (digits(s.phone).includes(qDigits) || digits(s.pnfl).includes(qDigits));
           const byText = [s.pnfl, s.address, contractByStudent[s.id]].some(v => String(v || '').toLowerCase().includes(query));
@@ -246,6 +255,7 @@ export function StudentsList({ onOpen, onNew, onToast, onTab }) {
             { value: 'all', label: t('students_all_statuses'), icon: I.Stack },
             { value: 'active', label: t('status_active'), icon: I.CheckCircle },
             { value: 'inactive', label: t('status_inactive'), icon: I.Pause },
+            ...(freezeOn ? [{ value: 'frozen', label: t('freeze_filter'), icon: I.Snowflake }] : []),
             { value: 'DELETED', label: t('status_deleted'), icon: I.Prohibit },
           ].map(opt => (
             <button key={opt.value} type="button" role="tab" aria-selected={status === opt.value}
@@ -308,7 +318,10 @@ export function StudentsList({ onOpen, onNew, onToast, onTab }) {
                     <td style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--text-2)' }}>{fmtDate(s.date_of_birth)}</td>
                     <td style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--text-2)' }}>{s.phone || '—'}</td>
                     <td>
-                      {studentStatusBadge(s.status, t)}
+                      <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
+                        {studentStatusBadge(s.status, t)}
+                        {freezeOn && <FreezeBadge student={s} t={t} />}
+                      </span>
                     </td>
                     <td onClick={e => e.stopPropagation()} style={{ position: 'relative' }}>
                       <button className="icon-btn plain" aria-label={t('actions')} onClick={(e) => {

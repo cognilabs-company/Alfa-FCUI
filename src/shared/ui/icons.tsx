@@ -12,7 +12,7 @@ import {
   SealCheck, Receipt, HandCoins, Money, Timer, Target, Sparkle, Info, IdentificationCard,
   ListChecks, Rows, GridFour, MinusCircle, PlusCircle, NotePencil, Medal, Flag, Question, Key,
   Scroll, ClipboardText, Stack, CurrencyCircleDollar, ChalkboardTeacher, Gavel, Handshake, Wrench,
-  GlobeHemisphereEast, Drop, Ruler, Copy,
+  GlobeHemisphereEast, Drop, Ruler, Copy, Snowflake,
 } from '@phosphor-icons/react';
 
 /*
@@ -42,6 +42,7 @@ function make(Glyph, fixedWeight) {
 }
 
 export const Icon = {
+  Snowflake: make(Snowflake),
   // Navigation / entities
   Dashboard: make(SquaresFour),
   Users: make(UsersThree),

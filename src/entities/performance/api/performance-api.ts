@@ -1,4 +1,5 @@
 import { http } from '../../../shared/api/http';
+import { isFrozenOn } from '../../../shared/lib/freeze';
 import type { ApiResponse } from '../../../shared/types/api';
 import type { CoachGroup, GroupPerformanceTable, Match } from '../types/performance';
 
@@ -33,12 +34,18 @@ export async function getGroupRoster(groupId: string | number, seasonYear: numbe
   const activeList = activeRes.status === 'fulfilled' ? activeRes.value?.data?.data : null;
   // only real student records count (they carry a status / names); anything else is ignored
   const students = Array.isArray(activeList) ? activeList.filter((s: any) => s && s.id != null && ('status' in s || 'first_name' in s || 'last_name' in s)) : [];
-  const activeIds = new Set(students.filter((s: any) => !s.status || String(s.status).toLowerCase() === 'active').map((s: any) => s.id));
-  // can't tell (no access, empty or unrelated answer) → keep the roster as it is, never "nobody is active"
+  const activeById = new Map(students.filter((s: any) => !s.status || String(s.status).toLowerCase() === 'active').map((s: any) => [s.id, s]));
+  // can't tell (no access, empty or unrelated answer) → keep the roster as it is, never "nobody is active".
+  // Kept rows carry the student's freeze dates; the lineup drops frozen ones by the match date
+  // (rosterNotFrozen, docs/BACKEND_TALABLAR.md §1.5).
   const onlyActive = (list: any[]) => {
-    if (!activeIds.size) return list;
-    const kept = list.filter((r) => activeIds.has(r.student_id));
-    return kept.length ? kept : list;
+    if (!activeById.size) return list;
+    const kept = list.filter((r) => activeById.has(r.student_id));
+    if (!kept.length) return list;
+    return kept.map((r) => {
+      const s: any = activeById.get(r.student_id);
+      return s && (s.is_frozen || s.frozen_from) ? { ...r, is_frozen: s.is_frozen, frozen_from: s.frozen_from, frozen_until: s.frozen_until } : r;
+    });
   };
   if (rosterRes.status === 'fulfilled') {
     const list = rosterRes.value?.data?.data;
@@ -50,6 +57,11 @@ export async function getGroupRoster(groupId: string | number, seasonYear: numbe
     { params: { season_year: seasonYear } },
   );
   return onlyActive((data?.data as any)?.rows ?? []);
+}
+
+/** roster rows not frozen on `date` (YYYY-MM-DD; default today) */
+export function rosterNotFrozen<T>(list: T[], date?: string | null): T[] {
+  return (list || []).filter((r: any) => !isFrozenOn(r, date ? String(date).slice(0, 10) : undefined));
 }
 
 // All active academy groups (for the internal-match opponent picker). Any coach

@@ -229,8 +229,8 @@ export function MatchForm({ groups, oppGroups, seasonYear, initial, defaultGroup
   }, [snapJson, draftKey, stale]);
   function discardDraft() { dropDraft(draftKey); applySnap(JSON.parse(baseRef.current)); setRestored(null); }
 
-  const rosterA = useGroupRosterQuery(groupId, seasonYear, Boolean(groupId));
-  const rosterB = useGroupRosterQuery(opponentGroupId, seasonYear, type === 'int' && Boolean(opponentGroupId));
+  const rosterA = useGroupRosterQuery(groupId, seasonYear, Boolean(groupId), date);
+  const rosterB = useGroupRosterQuery(opponentGroupId, seasonYear, type === 'int' && Boolean(opponentGroupId), date);
   // the group's roster + anyone this saved match already has for that group (a student who has
   // since left the group still belongs to the old match, so it stays editable)
   const withSaved = (list, gid) => {

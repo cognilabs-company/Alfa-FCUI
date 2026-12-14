@@ -1,7 +1,8 @@
+import { useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   getCoachGroups, getAllGroups, getGroupPerformanceTable,
-  getAllMatches, getGroupMatches, getGroupRoster, getOwnGoalSupport,
+  getAllMatches, getGroupMatches, getGroupRoster, getOwnGoalSupport, rosterNotFrozen,
 } from '../../../entities/performance/api/performance-api';
 
 export function useCoachGroupsQuery() {
@@ -45,10 +46,14 @@ export function useGroupMatchesQuery(groupId: string | number, seasonYear: numbe
   });
 }
 
-export function useGroupRosterQuery(groupId: string | number, seasonYear: number, enabled = true) {
+/** onDate: the match date — students frozen that day are left out (one fetch, filtered locally) */
+export function useGroupRosterQuery(groupId: string | number, seasonYear: number, enabled = true, onDate?: string | null) {
+  // stable select → react-query keeps the same array between renders
+  const select = useCallback((list: any[]) => rosterNotFrozen(list, onDate), [onDate]);
   return useQuery({
     queryKey: ['perf-roster', String(groupId || ''), seasonYear],
     queryFn: () => getGroupRoster(groupId, seasonYear),
+    select,
     enabled: enabled && Boolean(groupId),
   });
 }

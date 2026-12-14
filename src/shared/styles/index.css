@@ -4789,3 +4789,19 @@ button.choice { font-family: inherit; min-height: 38px; padding: 0 6px; }
 .sms-sched-note { display: flex; gap: 6px; align-items: flex-start; margin-top: 12px; font-size: 12.5px; color: var(--text-muted, #777); }
 .opt-next { margin-top: 6px; font-size: 12px; font-weight: 700; }
 .sms-sched-group td { background: var(--bg-soft, rgba(0,0,0,.04)); font-size: 12px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; color: var(--text-muted, #666); padding-top: 10px; padding-bottom: 10px; }
+
+/* ── Student freeze ("muzlatish") ───────────────────────── */
+.freeze-effects {
+  margin-top: 14px; padding: 12px 14px; border-radius: 12px;
+  background: var(--info-soft); color: var(--text, inherit);
+  border: 1px solid color-mix(in srgb, var(--info) 25%, transparent);
+  font-size: 13px; line-height: 1.5;
+}
+.freeze-effects .hd { display: flex; align-items: center; gap: 6px; font-weight: 700; color: var(--info); margin-bottom: 6px; }
+.freeze-effects ul { margin: 0; padding-left: 18px; }
+.freeze-effects li + li { margin-top: 2px; }
+.freeze-panel { margin-bottom: 16px; }
+.freeze-panel .list-row { flex-wrap: wrap; row-gap: 8px; }
+.freeze-panel .list-row .grow { flex: 1 1 180px; min-width: 0; }
+.freeze-panel .list-row .title,
+.freeze-panel .list-row .subtitle { white-space: normal; overflow: visible; text-overflow: clip; }

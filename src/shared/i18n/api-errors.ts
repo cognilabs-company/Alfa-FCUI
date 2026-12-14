@@ -28,6 +28,15 @@ const RULES = [
   [/^No user IDs provided$/i, 'Foydalanuvchilar tanlanmagan', 'Пользователи не выбраны'],
 
   // Students
+  // Student freeze (docs/BACKEND_TALABLAR.md §1.4–1.5)
+  [/^Student is not active$/i, "O'quvchi faol emas", 'Ученик не активен'],
+  [/^end_date must be on or after start_date$/i, "Tugash sanasi boshlanish sanasidan oldin bo'lishi mumkin emas", 'Дата окончания не может быть раньше даты начала'],
+  [/^Freeze overlaps an existing freeze$/i, "Bu sanalar boshqa muzlatish bilan ustma-ust tushadi", 'Эти даты пересекаются с другой заморозкой'],
+  [/^Freeze cannot start inside an already settled period$/i, "Muzlatish to'langan (yopilgan) davr ichidan boshlana olmaydi", 'Заморозка не может начинаться внутри уже оплаченного периода'],
+  [/^resume_date is after the planned end$/i, "Qaytish sanasi rejalangan tugash sanasidan keyin bo'lishi mumkin emas", 'Дата возвращения позже запланированного окончания'],
+  [/^Freeze already started; end it instead$/i, "Muzlatish boshlangan — bekor qilib bo'lmaydi, uni tugating", 'Заморозка уже началась — её можно только завершить'],
+  [/^Student (\d+) is frozen on this date$/i, "O'quvchi #$1 shu sanada muzlatilgan", 'Ученик #$1 заморожен на эту дату'],
+  [/^Player (\d+) is frozen on the match date$/i, "O'yinchi #$1 o'yin kuni muzlatilgan", 'Игрок #$1 заморожен на дату матча'],
   [/^Student not found$/i, "O'quvchi topilmadi", 'Ученик не найден'],
   [/^Student with ID (\d+) not found$/i, "ID $1 o'quvchi topilmadi", 'Ученик с ID $1 не найден'],
   [/^Student not found or not in your groups$/i, "O'quvchi topilmadi yoki sizning guruhlaringizda emas", 'Ученик не найден или не в ваших группах'],
