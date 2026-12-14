@@ -23,18 +23,33 @@ export async function getGroupMatches(groupId: string | number, seasonYear: numb
 export async function getGroupRoster(groupId: string | number, seasonYear: number): Promise<Array<{ student_id: number; student_name: string }>> {
   // Dedicated roster endpoint works for ANY active group (needed for the away
   // side of an internal match against a group the coach does not own).
-  try {
-    const { data } = await http.get<ApiResponse<Array<{ student_id: number; student_name: string }>>>(
-      `/coach/groups/${groupId}/roster`,
-    );
-    const list = data?.data;
-    if (Array.isArray(list)) return list;
-  } catch { /* older backend: fall back to the performance-table rows below */ }
+  // The roster endpoint can include students who are no longer active (ended contract);
+  // the group's own student list (/groups/{id}/students — the same set as the group card's
+  // "active students") narrows it when this user may read it.
+  const [rosterRes, activeRes] = await Promise.allSettled([
+    http.get<ApiResponse<Array<{ student_id: number; student_name: string }>>>(`/coach/groups/${groupId}/roster`),
+    http.get<ApiResponse<Array<{ id: number; status?: string }>>>(`/groups/${groupId}/students`),
+  ]);
+  const activeList = activeRes.status === 'fulfilled' ? activeRes.value?.data?.data : null;
+  // only real student records count (they carry a status / names); anything else is ignored
+  const students = Array.isArray(activeList) ? activeList.filter((s: any) => s && s.id != null && ('status' in s || 'first_name' in s || 'last_name' in s)) : [];
+  const activeIds = new Set(students.filter((s: any) => !s.status || String(s.status).toLowerCase() === 'active').map((s: any) => s.id));
+  // can't tell (no access, empty or unrelated answer) → keep the roster as it is, never "nobody is active"
+  const onlyActive = (list: any[]) => {
+    if (!activeIds.size) return list;
+    const kept = list.filter((r) => activeIds.has(r.student_id));
+    return kept.length ? kept : list;
+  };
+  if (rosterRes.status === 'fulfilled') {
+    const list = rosterRes.value?.data?.data;
+    if (Array.isArray(list)) return onlyActive(list);
+  }
+  /* older backend: fall back to the performance-table rows below */
   const { data } = await http.get<ApiResponse<GroupPerformanceTable & { rows: Array<{ student_id: number; student_name: string }> }>>(
     `/coach/groups/${groupId}/performance-table`,
     { params: { season_year: seasonYear } },
   );
-  return (data?.data as any)?.rows ?? [];
+  return onlyActive((data?.data as any)?.rows ?? []);
 }
 
 // All active academy groups (for the internal-match opponent picker). Any coach

@@ -108,7 +108,7 @@ export function PerformanceTable() {
   if (form) {
     return <div className="nt-page" ref={rootRef}>
       <MatchForm groups={groups} oppGroups={allGroups} seasonYear={seasonYear} initial={form.mode === 'edit' ? form.match : null}
-        defaultGroupId={gid || groups[0]?.id}
+        defaultGroupId={gid || (groups.length === 1 ? groups[0].id : null)}
         ownGoals={ownGoals}
         legacyDuration={(allQuery.data || []).length > 0 && !(allQuery.data || []).some(apiHasDuration)}
         onCancel={() => setForm(null)}

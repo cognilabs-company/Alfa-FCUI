@@ -31,7 +31,8 @@ export function PlayersView({ matches, groups, gid, matchType = 'all', sortBy, s
         if (g.assist_student_id) ensure(g.assist_student_id, g.assist_name || '—').assists++;
       });
     });
-    return Object.values(map).map((e) => ({ ...e, ga: e.goals + e.assists }));
+    // only players who took part (started / sub) or scored / assisted — "O‘ynamadi" rows with all zeros are noise
+    return Object.values(map).map((e) => ({ ...e, ga: e.goals + e.assists })).filter((e) => e.games > 0 || e.goals > 0 || e.assists > 0);
   }, [scoped, gid, groups]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = React.useMemo(() => {
     const arr = [...all];
@@ -52,7 +53,7 @@ export function PlayersView({ matches, groups, gid, matchType = 'all', sortBy, s
           {gid ? <Crest name={groupName} ours size="sm" /> : null}<b className="gname">{groupName}</b>
           <span><b><Count n={sm.n} /></b>{tr('{n} o‘yin', { n: sm.n }).slice(String(sm.n).length)}</span>
           {sm.noRecord
-            ? <span><b>{sm.goals}</b> {tr('gol (jami, ichki o‘yinlar)')}</span>
+            ? <span>{tr('Ichki o‘yinlarda jami gollar')}: <b>{sm.goals}</b></span>
             : <>
                 <span><b>{sm.w}-{sm.d}-{sm.l}</b> {tr('G-D-M')}{sm.internalLeftOut ? ' ' + tr('(tashqi)') : ''}</span>
                 <span><b>{sm.gf}:{sm.ga}</b> {tr('gollar')}</span>

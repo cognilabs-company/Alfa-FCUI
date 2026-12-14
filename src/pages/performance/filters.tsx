@@ -40,7 +40,7 @@ export function FilterBar({ period, setPeriod, group, setGroup, groups, matchTyp
   const active = isPeriodActive(period) || group !== 'all' || matchType !== 'ext';
   const typeOptions = [
     { value: 'ext', label: tr('Tashqi raqib') },
-    { value: 'int', label: tr('Ichki o‘yinlar') },
+    { value: 'int', label: tr('Ichki guruh') },
     { value: 'all', label: tr('Hammasi') },
   ];
   const groupOptions = [{ value: 'all', label: tr('Barcha guruhlar') }, ...groups.map((g) => ({ value: String(g.id), label: g.name }))];

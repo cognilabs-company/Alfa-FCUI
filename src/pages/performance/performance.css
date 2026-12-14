@@ -1141,3 +1141,5 @@ span.mini { display: inline-grid; place-items: center; width: 26px; height: 26px
 .nt-key.na b { opacity: 0.55; }
 .nt-key.na .s { white-space: normal; line-height: 1.35; }
 .nt-kpi.na .big b { opacity: 0.5; }
+/* players tab summary sits in its own bar under the filters instead of loose text */
+.nt-filters .nt-inline-sum { padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
