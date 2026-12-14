@@ -1,7 +1,7 @@
 // @ts-nocheck
 /* O‘yinchilar — player ranking for the filtered matches (one group or all of them). */
 import React from 'react';
-import { summarize, initials, isPlayerGoal } from './lib';
+import { typedSummary, initials, isPlayerGoal } from './lib';
 import { Count, Segmented, Crest, CardHead } from './ui';
 import { Icon } from '@/shared/ui/icons';
 import { tr } from './i18n';
@@ -14,7 +14,7 @@ const COLS = () => [
   { key: 'ga', label: tr('G+A'), short: tr('G+A') },
 ];
 
-export function PlayersView({ matches, groups, gid, sortBy, setSortBy }) {
+export function PlayersView({ matches, groups, gid, matchType = 'all', sortBy, setSortBy }) {
   // matches arrive already filtered by period + group; gid = null means every group
   const scoped = matches;
   const mine = (x) => (gid ? x.group_id === gid : groups.some((g) => g.id === x.group_id));
@@ -31,7 +31,8 @@ export function PlayersView({ matches, groups, gid, sortBy, setSortBy }) {
         if (g.assist_student_id) ensure(g.assist_student_id, g.assist_name || '—').assists++;
       });
     });
-    return Object.values(map).map((e) => ({ ...e, ga: e.goals + e.assists }));
+    // only players who took part (started / sub) or scored / assisted — "O‘ynamadi" rows with all zeros are noise
+    return Object.values(map).map((e) => ({ ...e, ga: e.goals + e.assists })).filter((e) => e.games > 0 || e.goals > 0 || e.assists > 0);
   }, [scoped, gid, groups]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = React.useMemo(() => {
     const arr = [...all];
@@ -41,7 +42,7 @@ export function PlayersView({ matches, groups, gid, sortBy, setSortBy }) {
 
   const groupName = gid ? (groups.find((g) => g.id === gid) || {}).name : tr('Barcha guruhlar');
   const played = scoped.filter((m) => m.home_score != null && m.status !== 'scheduled');
-  const sm = summarize(played, gid);
+  const sm = typedSummary(played, gid, matchType);
   const cols = COLS();
   const max = Math.max(1, ...list.map((p) => p[sortBy] || 0));
 
@@ -51,9 +52,13 @@ export function PlayersView({ matches, groups, gid, sortBy, setSortBy }) {
         <div className="nt-inline-sum nt-tab" key={String(gid)}>
           {gid ? <Crest name={groupName} ours size="sm" /> : null}<b className="gname">{groupName}</b>
           <span><b><Count n={sm.n} /></b>{tr('{n} o‘yin', { n: sm.n }).slice(String(sm.n).length)}</span>
-          <span><b>{sm.w}-{sm.d}-{sm.l}</b> {tr('G-D-M')}</span>
-          <span><b>{sm.gf}:{sm.ga}</b> {tr('gollar')}</span>
-          <span><b><Count n={sm.cs} /></b> {tr('toza himoya')}</span>
+          {sm.noRecord
+            ? <span>{tr('Ichki o‘yinlarda jami gollar')}: <b>{sm.goals}</b></span>
+            : <>
+                <span><b>{sm.w}-{sm.d}-{sm.l}</b> {tr('G-D-M')}{sm.internalLeftOut ? ' ' + tr('(tashqi)') : ''}</span>
+                <span><b>{sm.gf}:{sm.ga}</b> {tr('gollar')}</span>
+                <span><b><Count n={sm.cs} /></b> {tr('toza himoya')}</span>
+              </>}
         </div>
       </div>
 

@@ -1,4 +1,5 @@
 import { http } from '../../../shared/api/http';
+import { isFrozenOn } from '../../../shared/lib/freeze';
 import type { ApiResponse } from '../../../shared/types/api';
 import type { CoachGroup, GroupPerformanceTable, Match } from '../types/performance';
 
@@ -20,21 +21,48 @@ export async function getGroupMatches(groupId: string | number, seasonYear: numb
 
 // Reuse the existing performance-table rows as a group roster (student list)
 // for the "add match" lineup builder.
-export async function getGroupRoster(groupId: string | number, seasonYear: number): Promise<Array<{ student_id: number; student_name: string }>> {
+export async function getGroupRoster(groupId: string | number, seasonYear: number, onDate?: string | null): Promise<Array<{ student_id: number; student_name: string }>> {
   // Dedicated roster endpoint works for ANY active group (needed for the away
   // side of an internal match against a group the coach does not own).
-  try {
-    const { data } = await http.get<ApiResponse<Array<{ student_id: number; student_name: string }>>>(
-      `/coach/groups/${groupId}/roster`,
-    );
-    const list = data?.data;
-    if (Array.isArray(list)) return list;
-  } catch { /* older backend: fall back to the performance-table rows below */ }
+  // The roster endpoint can include students who are no longer active (ended contract);
+  // the group's own student list (/groups/{id}/students — the same set as the group card's
+  // "active students") narrows it when this user may read it.
+  const [rosterRes, activeRes] = await Promise.allSettled([
+    // on_date (live since the freeze release): active, not frozen and under contract on the match day
+    http.get<ApiResponse<Array<{ student_id: number; student_name: string }>>>(`/coach/groups/${groupId}/roster`, onDate ? { params: { on_date: String(onDate).slice(0, 10) } } : undefined),
+    http.get<ApiResponse<Array<{ id: number; status?: string }>>>(`/groups/${groupId}/students`),
+  ]);
+  const activeList = activeRes.status === 'fulfilled' ? activeRes.value?.data?.data : null;
+  // only real student records count (they carry a status / names); anything else is ignored
+  const students = Array.isArray(activeList) ? activeList.filter((s: any) => s && s.id != null && ('status' in s || 'first_name' in s || 'last_name' in s)) : [];
+  const activeById = new Map(students.filter((s: any) => !s.status || String(s.status).toLowerCase() === 'active').map((s: any) => [s.id, s]));
+  // can't tell (no access, empty or unrelated answer) → keep the roster as it is, never "nobody is active".
+  // Kept rows carry the student's freeze dates; the lineup drops frozen ones by the match date
+  // (rosterNotFrozen, docs/BACKEND_TALABLAR.md §1.5).
+  const onlyActive = (list: any[]) => {
+    if (!activeById.size) return list;
+    const kept = list.filter((r) => activeById.has(r.student_id));
+    if (!kept.length) return list;
+    return kept.map((r) => {
+      const s: any = activeById.get(r.student_id);
+      return s && (s.is_frozen || s.frozen_from) ? { ...r, is_frozen: s.is_frozen, frozen_from: s.frozen_from, frozen_until: s.frozen_until } : r;
+    });
+  };
+  if (rosterRes.status === 'fulfilled') {
+    const list = rosterRes.value?.data?.data;
+    if (Array.isArray(list)) return onlyActive(list);
+  }
+  /* older backend: fall back to the performance-table rows below */
   const { data } = await http.get<ApiResponse<GroupPerformanceTable & { rows: Array<{ student_id: number; student_name: string }> }>>(
     `/coach/groups/${groupId}/performance-table`,
     { params: { season_year: seasonYear } },
   );
-  return (data?.data as any)?.rows ?? [];
+  return onlyActive((data?.data as any)?.rows ?? []);
+}
+
+/** roster rows not frozen on `date` (YYYY-MM-DD; default today) */
+export function rosterNotFrozen<T>(list: T[], date?: string | null): T[] {
+  return (list || []).filter((r: any) => !isFrozenOn(r, date ? String(date).slice(0, 10) : undefined));
 }
 
 // All active academy groups (for the internal-match opponent picker). Any coach

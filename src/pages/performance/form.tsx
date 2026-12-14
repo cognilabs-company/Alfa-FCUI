@@ -173,7 +173,8 @@ export function MatchForm({ groups, oppGroups, seasonYear, initial, defaultGroup
   const editing = Boolean(initial);
   const initType = initial ? (initial.is_internal ? 'int' : 'ext') : 'ext';
   const [type, setType] = React.useState(initType);
-  const [groupId, setGroupId] = React.useState(initial ? initial.home_group_id : (defaultGroupId || (groups[0] && groups[0].id) || null));
+  // a new match starts with no group unless the filter has one / the coach has only one — never a silent first-in-list pick
+  const [groupId, setGroupId] = React.useState(initial ? initial.home_group_id : (defaultGroupId || null));
   const [opponentGroupId, setOpponentGroupId] = React.useState(initial && initial.is_internal ? initial.away_group_id : null);
   const [opponent, setOpponent] = React.useState(initial && !initial.is_internal ? (initial.away_name || '') : '');
   const [date, setDate] = React.useState(initial ? (initial.match_date || todayISO()) : todayISO());
@@ -228,8 +229,8 @@ export function MatchForm({ groups, oppGroups, seasonYear, initial, defaultGroup
   }, [snapJson, draftKey, stale]);
   function discardDraft() { dropDraft(draftKey); applySnap(JSON.parse(baseRef.current)); setRestored(null); }
 
-  const rosterA = useGroupRosterQuery(groupId, seasonYear, Boolean(groupId));
-  const rosterB = useGroupRosterQuery(opponentGroupId, seasonYear, type === 'int' && Boolean(opponentGroupId));
+  const rosterA = useGroupRosterQuery(groupId, seasonYear, Boolean(groupId), date);
+  const rosterB = useGroupRosterQuery(opponentGroupId, seasonYear, type === 'int' && Boolean(opponentGroupId), date);
   // the group's roster + anyone this saved match already has for that group (a student who has
   // since left the group still belongs to the old match, so it stays editable)
   const withSaved = (list, gid) => {
@@ -649,7 +650,7 @@ export function MatchForm({ groups, oppGroups, seasonYear, initial, defaultGroup
         <div className="nt-fgrid four">
           <div className="nt-field">
             <label>{tr('Guruh (biz)')}</label>
-            <SearchableSelect value={String(groupId || '')} onChange={(v) => { setGroupId(Number(v)); if (!editing) { setSostav({}); setGoals([]); setSubs([]); } }} options={groupOptions} />
+            <SearchableSelect value={String(groupId || '')} onChange={(v) => { setGroupId(Number(v)); if (!editing) { setSostav({}); setGoals([]); setSubs([]); } }} options={groupOptions} placeholder={tr('Guruhni tanlang')} />
           </div>
           <div className="nt-field">
             <label>{type === 'ext' ? tr('Raqib jamoa') : tr('Ikkinchi guruh')}</label>
@@ -694,7 +695,8 @@ export function MatchForm({ groups, oppGroups, seasonYear, initial, defaultGroup
             </button>
           )}
         </CardHead>
-        {rosterA.isLoading ? <div className="nt-muted">{tr('Yuklanmoqda…')}</div>
+        {!groupId ? <div className="nt-sost-pick"><I.Users size={18} /> {tr('Avval “Guruh (biz)”ni tanlang — tarkib shu yerda chiqadi.')}</div>
+          : rosterA.isLoading ? <div className="nt-muted">{tr('Yuklanmoqda…')}</div>
           : allPlayers.length === 0 && type !== 'int' ? <div className="nt-muted">{tr('Bu guruhda o‘quvchi topilmadi.')}</div>
           : type === 'int'
             ? <div className="nt-sost-blocks">

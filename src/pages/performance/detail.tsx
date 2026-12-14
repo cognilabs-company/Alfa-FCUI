@@ -401,8 +401,8 @@ function LiveDesk({ m, onChanged, ownGoals = false }) {
   const lineup = (gid) => m.participations.filter((p) => p.group_id === gid);
 
   // full group rosters, so anyone not on the field can be brought on
-  const rosterHome = useGroupRosterQuery(homeId, m.season_year, Boolean(homeId));
-  const rosterAway = useGroupRosterQuery(awayId, m.season_year, Boolean(awayId) && m.is_internal);
+  const rosterHome = useGroupRosterQuery(homeId, m.season_year, Boolean(homeId), m.match_date);
+  const rosterAway = useGroupRosterQuery(awayId, m.season_year, Boolean(awayId) && m.is_internal, m.match_date);
   const rosterOf = (gid) => (gid === homeId ? (rosterHome.data || []) : gid === awayId ? (rosterAway.data || []) : []);
 
   // currently on the field: started-and-not-subbed-out, plus benchers who were subbed in

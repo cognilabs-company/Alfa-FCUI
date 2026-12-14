@@ -17,7 +17,7 @@ import { useCoachGroupsQuery, useAllGroupsQuery, useAllMatchesQuery, useOwnGoalS
 import { SearchableSelect } from '@/shared/ui/controls';
 import { notify, confirmDialog } from '@/shared/ui/dialogs';
 import { useQueryClient } from '@tanstack/react-query';
-import { hasData, summarize, inPeriod, inGroup, apiHasDuration } from './lib';
+import { hasData, inPeriod, inGroup, apiHasDuration, matchTypeOk, typedSummary } from './lib';
 import { Count, Segmented, LiveDot, Crest } from './ui';
 import { tr, useNtLang } from './i18n';
 import { FilterBar } from './filters';
@@ -38,6 +38,8 @@ export function PerformanceTable() {
   const [tab, setTab] = React.useState('jadval');        // jadval | guruhlar | stats
   const [groupF, setGroupF] = React.useState('all');     // 'all' | group id (string)
   const [period, setPeriod] = React.useState({ kind: 'all' });
+  // external opponents and our own groups against each other are counted apart (default: external)
+  const [matchType, setMatchType] = React.useState('ext');   // ext | int | all
   const [sortBy, setSortBy] = React.useState('goals');   // goals | assists | ga | games
   const [openId, setOpenId] = React.useState(null);      // match detail
   const [form, setForm] = React.useState(null);          // {mode:'add'} | {mode:'edit', match}
@@ -55,7 +57,8 @@ export function PerformanceTable() {
   const ownGoals = Boolean(ownGoalQuery.data) || (allQuery.data || []).some((m) => m.goals.some((g) => 'kind' in g));
   const allMatches = React.useMemo(() => (allQuery.data || []).filter(hasData), [allQuery.data]);
   // no date / group params in the API → filter the fetched season on the client
-  const filtered = React.useMemo(() => allMatches.filter((m) => inPeriod(m, period) && inGroup(m, gid)), [allMatches, period, gid]);
+  const filtered = React.useMemo(() => allMatches.filter((m) => inPeriod(m, period) && inGroup(m, gid) && matchTypeOk(m, matchType)),
+    [allMatches, period, gid, matchType]);
   function changeSeason(y) { setSeasonYear(y); setPeriod({ kind: 'all' }); }
 
   // every view switch starts at the top of the scrolling sheet
@@ -105,7 +108,7 @@ export function PerformanceTable() {
   if (form) {
     return <div className="nt-page" ref={rootRef}>
       <MatchForm groups={groups} oppGroups={allGroups} seasonYear={seasonYear} initial={form.mode === 'edit' ? form.match : null}
-        defaultGroupId={gid || groups[0]?.id}
+        defaultGroupId={gid || (groups.length === 1 ? groups[0].id : null)}
         ownGoals={ownGoals}
         legacyDuration={(allQuery.data || []).length > 0 && !(allQuery.data || []).some(apiHasDuration)}
         onCancel={() => setForm(null)}
@@ -114,7 +117,8 @@ export function PerformanceTable() {
   }
 
   const played = filtered.filter((m) => m.home_score != null && m.status !== 'scheduled');
-  const sm = summarize(played, gid);
+  const sm = typedSummary(played, gid, matchType);
+  const winPct = sm.noRecord ? null : ((sm.record ?? sm.n) ? Math.round((sm.w / (sm.record ?? sm.n)) * 100) : 0);
   const live = allMatches.filter((m) => m.status === 'live');
 
   return (
@@ -147,12 +151,24 @@ export function PerformanceTable() {
           )}
         </div>
 
-        <div className="nt-keys" key={seasonYear + ':' + played.length + ':' + groupF}>
-          <div className="nt-key"><span className="k">{tr('O‘yinlar')}</span><b className="nt-tab"><Count n={sm.n} /></b><span className="s">{tr('yakunlangan')}</span></div>
-          <div className="nt-key"><span className="k">{tr('G‘alaba')}</span><b className="nt-tab"><Count n={sm.w} delay={80} /></b><span className="s nt-tab">{tr('{n} durang', { n: sm.d })} · {tr('{n} mag‘lubiyat', { n: sm.l })}</span></div>
-          <div className="nt-key"><span className="k">{tr('Gollar')}</span><b className="nt-tab"><Count n={sm.gf} delay={140} /><i>:</i><Count n={sm.ga} delay={200} /></b><span className="s nt-tab">{tr('farq {v}', { v: (sm.gf - sm.ga > 0 ? '+' : '') + (sm.gf - sm.ga) })}</span></div>
-          <div className="nt-key"><span className="k">{tr('G‘alaba ulushi')}</span><b className="nt-tab"><Count n={sm.n ? Math.round((sm.w / sm.n) * 100) : 0} delay={260} /><i>%</i></b><span className="s nt-tab">{tr('{n} ta toza himoya', { n: sm.cs })}</span></div>
+        <div className="nt-keys" key={seasonYear + ':' + played.length + ':' + groupF + ':' + matchType} data-testid="nt-keys">
+          <div className="nt-key"><span className="k">{tr('O‘yinlar')}</span><b className="nt-tab"><Count n={sm.n} /></b>
+            <span className="s">{sm.internalLeftOut ? tr('{n} tasi ichki', { n: sm.internalLeftOut }) : matchType === 'int' ? tr('ichki o‘yinlar') : tr('yakunlangan')}</span></div>
+          {sm.noRecord
+            ? <div className="nt-key na"><span className="k">{tr('G‘alaba')}</span><b className="nt-tab">—</b><span className="s">{tr('Ichki o‘yinda bir guruhimiz yutsa, boshqasi yutqazadi')}</span></div>
+            : <div className="nt-key"><span className="k">{tr('G‘alaba')}</span><b className="nt-tab"><Count n={sm.w} delay={80} /></b><span className="s nt-tab">{tr('{n} durang', { n: sm.d })} · {tr('{n} mag‘lubiyat', { n: sm.l })}</span></div>}
+          {sm.noRecord
+            ? <div className="nt-key"><span className="k">{tr('Gollar')}</span><b className="nt-tab"><Count n={sm.goals} delay={140} /></b><span className="s nt-tab">{tr('jami, ikkala guruh')}</span></div>
+            : <div className="nt-key"><span className="k">{tr('Gollar')}</span><b className="nt-tab"><Count n={sm.gf} delay={140} /><i>:</i><Count n={sm.ga} delay={200} /></b><span className="s nt-tab">{tr('farq {v}', { v: (sm.gf - sm.ga > 0 ? '+' : '') + (sm.gf - sm.ga) })}</span></div>}
+          {sm.noRecord
+            ? <div className="nt-key na"><span className="k">{tr('G‘alaba ulushi')}</span><b className="nt-tab">—</b><span className="s">{tr('Guruhni tanlang — uning ichki natijasi chiqadi')}</span></div>
+            : <div className="nt-key"><span className="k">{tr('G‘alaba ulushi')}</span><b className="nt-tab"><Count n={winPct} delay={260} /><i>%</i></b><span className="s nt-tab">{tr('{n} ta toza himoya', { n: sm.cs })}</span></div>}
         </div>
+        <p className="nt-keys-note" data-testid="nt-keys-note">{
+          matchType === 'ext' ? (gid ? tr('Faqat tashqi raqiblar bilan o‘yinlar') : tr('Faqat tashqi raqiblar bilan o‘yinlar — ichki o‘yinlar alohida'))
+          : matchType === 'int' ? (gid ? tr('Faqat ichki o‘yinlar — tanlangan guruh nuqtai nazaridan') : tr('Faqat ichki o‘yinlar — guruhlarimiz bir-biriga qarshi'))
+          : gid ? tr('Barcha o‘yinlar — tanlangan guruh nuqtai nazaridan')
+          : tr('Barcha o‘yinlar — G-D-M, gollar va g‘alaba ulushi faqat tashqi raqiblar bo‘yicha')}</p>
       </section>
 
       <div className="nt-tabbar">
@@ -164,15 +180,17 @@ export function PerformanceTable() {
       </div>
 
       <FilterBar period={period} setPeriod={setPeriod} group={groupF} setGroup={setGroupF} groups={groups}
+        matchType={matchType} setMatchType={setMatchType}
         seasonYear={seasonYear} seasonMatches={allMatches} count={filtered.length} />
 
       <div className="nt-view" key={tab}>
         {tab === 'jadval' && (
           <JadvalView matches={filtered} gid={gid} seasonYear={seasonYear} filtered={filtered.length !== allMatches.length}
+            hiddenInternal={matchType === 'ext' ? allMatches.filter((m) => m.is_internal && inPeriod(m, period) && inGroup(m, gid)).length : 0}
             loading={allQuery.isLoading} error={allQuery.isError} onOpen={setOpenId} onAdd={() => setForm({ mode: 'add' })} />
         )}
-        {tab === 'guruhlar' && <PlayersView matches={filtered} groups={groups} gid={gid} sortBy={sortBy} setSortBy={setSortBy} />}
-        {tab === 'stats' && <StatsView matches={filtered} groups={gid ? groups.filter((g) => g.id === gid) : groups} />}
+        {tab === 'guruhlar' && <PlayersView matches={filtered} groups={groups} gid={gid} matchType={matchType} sortBy={sortBy} setSortBy={setSortBy} />}
+        {tab === 'stats' && <StatsView matches={filtered} gid={gid} matchType={matchType} groups={gid ? groups.filter((g) => g.id === gid) : groups} />}
       </div>
     </div>
   );

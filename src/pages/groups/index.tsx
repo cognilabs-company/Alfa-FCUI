@@ -1,6 +1,7 @@
 // @ts-nocheck
 import React from 'react';
 import { Icon } from '@/shared/ui/icons';
+import { isFrozenOn } from '@/shared/lib/freeze';
 import {
   apiGetGroups, apiGetHeadCoachGroups, apiGetGroup, apiGetGroupStudents, apiCreateGroup, apiUpdateGroup, apiDeleteGroup, apiDeleteGroupsBulk,
   apiGetSessions, apiGetSessionDetails, apiGetCoachSessionDetails, apiCreateSession,
@@ -289,7 +290,7 @@ export function GroupsScreen({ onOpen, selectedGroupId = null, onCloseGroup, onT
               <DetailGrid items={[
                 { label: t('groups_coach_label2'), value: selectedGroup.coach_name || coachMap[selectedGroup.coach_id] || '—' },
                 { label: t('groups_capacity'), value: selectedGroup.capacity ?? '—' },
-                { label: t('groups_active_students'), value: selectedGroup.active_students_count ?? groupStudents.filter(s => s.status === 'active').length },
+                { label: t('groups_active_students'), value: selectedGroup.active_students_count ?? groupStudents.filter(s => s.status === 'active' && !isFrozenOn(s)).length },
                 { label: t('groups_waiting_list'), value: selectedGroup.waiting_list_count ?? '—' },
               ]}/>
             )}

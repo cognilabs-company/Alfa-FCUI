@@ -13,6 +13,8 @@ import {
 import { SearchableGroupSelect, SearchableSelect } from '@/shared/ui/controls';
 import { Modal, DetailGrid } from '@/shared/ui/modal';
 import { useT } from '@/shared/i18n/lang';
+import { FreezeModal, FreezePanel, FreezeBadge } from './freeze';
+import { useFreezeSupport } from '@/shared/lib/freeze';
 import { Badge, studentStatusBadge, contractStatusBadge, txStatusBadge, txTone, contractTone } from '@/shared/ui/status';
 import { confirmDialog, notify } from '@/shared/ui/dialogs';
 import { avatarColor } from '@/shared/lib/avatar';
@@ -51,6 +53,11 @@ export function StudentProfile({ studentId, onBack, canSeeFinance = true, canEdi
   const [pct, setPct] = React.useState(emptyPreContract);
   const [pctSaving, setPctSaving] = React.useState(false);
   const [hardDeleting, setHardDeleting] = React.useState(false);
+  // freeze ("muzlatish") — only once the backend has the freeze API
+  const freezeOn = useFreezeSupport();
+  const [showFreeze, setShowFreeze] = React.useState(false);
+  const [reloadKey, setReloadKey] = React.useState(0);
+  const toast = (msg, kind) => (kind === 'error' ? notify.error(msg) : notify.success(msg));
 
   React.useEffect(() => {
     apiGetGroupsForSelect().then(res => setGroups(res?.data || [])).catch(() => {});
@@ -62,7 +69,8 @@ export function StudentProfile({ studentId, onBack, canSeeFinance = true, canEdi
       setLoading(false);
       return;
     }
-    setLoading(true);
+    // a freeze change (reloadKey) refetches quietly — no spinner, no scroll jump
+    if (!reloadKey) setLoading(true);
     // only the student is required: a side list the role may not read (403) leaves its part empty
     const optional = (req) => req.catch(() => null);
     Promise.all([
@@ -94,7 +102,7 @@ export function StudentProfile({ studentId, onBack, canSeeFinance = true, canEdi
         });
       }
     }).catch(() => {}).finally(() => setLoading(false));
-  }, [studentId, canSeeFinance]);
+  }, [studentId, canSeeFinance, reloadKey]);
 
   if (loading) return <div className="empty loading" style={{ padding: 64 }}>{t('loading')}</div>;
   if (!info) return <div className="empty" style={{ padding: 48 }}>{t('students_not_found')}</div>;
@@ -129,6 +137,7 @@ export function StudentProfile({ studentId, onBack, canSeeFinance = true, canEdi
               {studentStatus === 'active'
                 ? <Badge tone="success" icon={I.CheckCircle}>{t('profile_active_student')}</Badge>
                 : studentStatusBadge(s.status, t)}
+              {freezeOn && <FreezeBadge student={s} t={t} />}
               {attendances.length > 0 && (
                 <span className="chip solid">{t('profile_attendance_label')} {Math.round((presentCount / attendances.length) * 100)}%</span>
               )}
@@ -144,6 +153,9 @@ export function StudentProfile({ studentId, onBack, canSeeFinance = true, canEdi
 
         <div className="actions">
           {canEdit && <button className="btn" onClick={() => setShowEditModal(true)}><I.Edit size={15}/> {t('edit')}</button>}
+          {canEdit && freezeOn && studentStatus === 'active' && !s.is_frozen && (
+            <button className="btn" onClick={() => setShowFreeze(true)} data-testid="freeze-open"><I.Snowflake size={15}/> {t('freeze_action')}</button>
+          )}
           {canSeeFinance && contract && <button className="btn" onClick={() => setTab('contract')}><I.FileText size={15}/> {t('profile_contract')}</button>}
           {canEdit && studentStatus === 'deleted' && <button className="btn danger" onClick={() => setShowHardDeleteModal(true)}><I.Trash2 size={15}/> {t('student_full_delete')}</button>}
         </div>
@@ -207,6 +219,11 @@ export function StudentProfile({ studentId, onBack, canSeeFinance = true, canEdi
                     <div className="big">{it.v}</div>
                   </div>
                 ))}
+                {freezeOn && (
+                  <div style={{ marginTop: 18 }}>
+                    <FreezePanel studentId={studentId} canEdit={canEdit} reloadKey={reloadKey} onChanged={() => setReloadKey((k) => k + 1)} onToast={toast} />
+                  </div>
+                )}
                 {attendanceReport && (
                   <div className="list-row sl" data-sl="violet">
                     <div className="grow">
@@ -477,6 +494,10 @@ export function StudentProfile({ studentId, onBack, canSeeFinance = true, canEdi
         </Modal>
       )}
 
+      {showFreeze && (
+        <FreezeModal studentId={studentId} studentName={name} onClose={() => setShowFreeze(false)}
+          onDone={(msg) => { setShowFreeze(false); toast(msg); setReloadKey((k) => k + 1); }} />
+      )}
       {showHardDeleteModal && info && (
         <Modal icon={I.Trash} tone="danger" size="sm"
           onClose={() => { if (!hardDeleting) setShowHardDeleteModal(false); }}

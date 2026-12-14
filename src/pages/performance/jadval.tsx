@@ -22,7 +22,7 @@ function resultFor(m, gid) {
   return outcome(d.hScore, d.aScore);
 }
 
-export function JadvalView({ matches, gid, seasonYear, filtered, loading, error, onOpen, onAdd }) {
+export function JadvalView({ matches, gid, seasonYear, filtered, hiddenInternal = 0, loading, error, onOpen, onAdd }) {
   const list = React.useMemo(() => [...matches].sort(byDateDesc), [matches]);
   const liveList = list.filter((m) => m.status === 'live');
   const rest = list.filter((m) => m.status !== 'live');
@@ -44,11 +44,13 @@ export function JadvalView({ matches, gid, seasonYear, filtered, loading, error,
       {!loading && !error && (list.length === 0
         ? <div className="nt-empty">
             <div className="t">{tr('O‘yin topilmadi')}</div>
-            <div className="s">{filtered ? tr('Tanlangan davr va guruh bo‘yicha o‘yin yo‘q.') : tr('Bu mavsumda hali o‘yin kiritilmagan.')}</div>
+            <div className="s">{hiddenInternal > 0 ? tr('Tashqi raqib bilan o‘yin yo‘q. {n} ta ichki o‘yin bor — “O‘yin turi”da “Ichki guruh”ni tanlang.', { n: hiddenInternal })
+              : filtered ? tr('Tanlangan davr va guruh bo‘yicha o‘yin yo‘q.') : tr('Bu mavsumda hali o‘yin kiritilmagan.')}</div>
             <button className="btn primary" onClick={onAdd}><I.Plus size={16} weight="bold" /> {tr('O‘yin qo‘shish')}</button>
           </div>
         : <>
-            <FormLine matches={list} gid={gid} onJump={jumpTo} />
+            {/* the season form is W/D/L — meaningless for internal games with no group picked */}
+            {(gid || list.some((m) => !m.is_internal)) && <FormLine matches={list} gid={gid} onJump={jumpTo} />}
             {liveList.map((m) => <LiveStrip key={m.id} m={m} gid={gid} onOpen={onOpen} />)}
             <MonthSections list={rest} gid={gid} onOpen={onOpen} seasonYear={seasonYear} flash={flash} />
           </>)}
