@@ -44,7 +44,8 @@ export function JadvalView({ matches, gid, seasonYear, filtered, hiddenInternal 
       {!loading && !error && (list.length === 0
         ? <div className="nt-empty">
             <div className="t">{tr('O‘yin topilmadi')}</div>
-            <div className="s">{hiddenInternal > 0 ? tr('Tashqi raqib bilan o‘yin yo‘q. {n} ta ichki o‘yin bor — “O‘yin turi”da “Ichki guruh”ni tanlang.', { n: hiddenInternal })
+            <div className="s">{hiddenInternal > 0 ? (gid ? tr('Tashqi raqib bilan o‘yin yo‘q. {n} ta ichki o‘yin bor — “O‘yin turi”da “Ichki guruh”ni tanlang.', { n: hiddenInternal })
+              : tr('Tashqi raqib bilan o‘yin yo‘q. {n} ta ichki o‘yin bor — guruhni tanlang, so‘ng “Ichki guruh”.', { n: hiddenInternal }))
               : filtered ? tr('Tanlangan davr va guruh bo‘yicha o‘yin yo‘q.') : tr('Bu mavsumda hali o‘yin kiritilmagan.')}</div>
             <button className="btn primary" onClick={onAdd}><I.Plus size={16} weight="bold" /> {tr('O‘yin qo‘shish')}</button>
           </div>

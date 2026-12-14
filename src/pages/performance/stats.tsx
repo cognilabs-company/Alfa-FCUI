@@ -9,8 +9,7 @@ import { tr } from './i18n';
 export function StatsView({ matches, groups, gid = null, matchType = 'all' }) {
   const played = matches.filter((m) => m.home_score != null && m.status !== 'scheduled');
   const sm = typedSummary(played, gid, matchType);
-  const rec = sm.record ?? sm.n;                 // matches the W/D/L record is built from
-  const totalMode = sm.noRecord;                 // internal games, all groups: only goal totals make sense
+  const rec = sm.n;
 
   const scorers = React.useMemo(() => aggregatePeople(played, 'goal'), [played]);
   const assisters = React.useMemo(() => aggregatePeople(played, 'assist'), [played]);
@@ -27,15 +26,13 @@ export function StatsView({ matches, groups, gid = null, matchType = 'all' }) {
     const map = {};
     played.forEach((m) => {
       const mm = matchMonth(m); if (!mm) return;
-      if (!gid && !totalMode && m.is_internal) return;   // both types, no group: the record is external only
       if (!map[mm]) map[mm] = { mm, gf: 0, ga: 0, n: 0 };
       if (gid) { const r = forGroup(m, gid); map[mm].gf += r.gf; map[mm].ga += r.ga; }
-      else if (totalMode) map[mm].gf += (m.home_score ?? 0) + (m.away_score ?? 0);
       else { map[mm].gf += m.home_score ?? 0; map[mm].ga += m.away_score ?? 0; }
       map[mm].n++;
     });
     return Object.values(map).sort((a, b) => a.mm - b.mm);
-  }, [played, gid, totalMode]);
+  }, [played, gid]);
 
   if (played.length === 0) {
     return (
@@ -53,25 +50,7 @@ export function StatsView({ matches, groups, gid = null, matchType = 'all' }) {
 
   return (
     <>
-      {totalMode
-        ? <div className="nt-kpis" data-testid="stats-kpis">
-            <article className="nt-kpi na" style={{ '--i': 0 }}>
-              <div className="k"><Icon.Trophy size={15} /> {tr('G‘alaba ulushi')}</div>
-              <div className="big nt-tab"><b>—</b></div>
-              <p className="cs-tx">{tr('Ichki o‘yinda bir guruhimiz yutsa, boshqasi yutqazadi — guruhni tanlang, uning natijasi chiqadi.')}</p>
-            </article>
-            <article className="nt-kpi" style={{ '--i': 1 }}>
-              <div className="k"><Icon.Ball size={15} /> {tr('Gollar')}</div>
-              <div className="big nt-tab"><b><Count n={sm.goals} /></b></div>
-              <div className="sub">{tr('jami, ikkala guruh')}</div>
-            </article>
-            <article className="nt-kpi" style={{ '--i': 2 }}>
-              <div className="k"><Icon.Activity size={15} /> {tr('O‘yin boshiga')}</div>
-              <dl className="avgs nt-tab"><div><dt>{tr('Gollar')}</dt><dd>{avg(sm.goals, sm.n)}</dd></div></dl>
-              <div className="sub">{tr('{n} ta yakunlangan o‘yin', { n: sm.n })}</div>
-            </article>
-          </div>
-        : <div className="nt-kpis" data-testid="stats-kpis">
+      <div className="nt-kpis" data-testid="stats-kpis">
         <article className="nt-kpi" style={{ '--i': 0 }}>
           <div className="k"><Icon.Trophy size={15} /> {tr('G‘alaba ulushi')}</div>
           <div className="row">
@@ -82,7 +61,6 @@ export function StatsView({ matches, groups, gid = null, matchType = 'all' }) {
               <li><i className="l" />{tr('Mag‘lubiyat')}<b>{sm.l}</b></li>
             </ul>
           </div>
-          {sm.internalLeftOut > 0 && <div className="sub">{tr('{n} ta ichki o‘yin hisobga olinmagan', { n: sm.internalLeftOut })}</div>}
         </article>
 
         <article className="nt-kpi" style={{ '--i': 1 }}>
@@ -108,10 +86,10 @@ export function StatsView({ matches, groups, gid = null, matchType = 'all' }) {
           </dl>
           <div className="sub">{tr('{n} ta yakunlangan o‘yin', { n: rec })}</div>
         </article>
-      </div>}
+      </div>
 
       <div className="nt-stats-grid">
-        <MonthChart rows={byMonth} total={totalMode} />
+        <MonthChart rows={byMonth} />
         <section className="nt-card nt-gtable">
           <CardHead icon={Icon.Trophy} tone="hot" k={tr('Reyting')} title={tr('Guruhlar jadvali')}>
             <span className="nt-card-note">{tr('G‘alaba 3 · durang 1 ochko')}</span>

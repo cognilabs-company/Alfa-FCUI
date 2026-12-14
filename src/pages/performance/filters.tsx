@@ -61,6 +61,9 @@ export function FilterBar({ period, setPeriod, group, setGroup, groups, matchTyp
         <div className="nt-typeseg" role="radiogroup" aria-label={tr('O‘yin turi')} data-testid="type-filter">
           {typeOptions.map((o) => (
             <button key={o.value} type="button" role="radio" aria-checked={matchType === o.value}
+              // internal games only for one picked group (all groups → numbers are external only)
+              disabled={o.value === 'int' && group === 'all'}
+              title={o.value === 'int' && group === 'all' ? tr('Avval guruhni tanlang') : undefined}
               className={'nt-typeseg-b' + (matchType === o.value ? ' on' : '')} onClick={() => setMatchType(o.value)}>{o.label}</button>
           ))}
         </div>
