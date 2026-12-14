@@ -21,14 +21,15 @@ export async function getGroupMatches(groupId: string | number, seasonYear: numb
 
 // Reuse the existing performance-table rows as a group roster (student list)
 // for the "add match" lineup builder.
-export async function getGroupRoster(groupId: string | number, seasonYear: number): Promise<Array<{ student_id: number; student_name: string }>> {
+export async function getGroupRoster(groupId: string | number, seasonYear: number, onDate?: string | null): Promise<Array<{ student_id: number; student_name: string }>> {
   // Dedicated roster endpoint works for ANY active group (needed for the away
   // side of an internal match against a group the coach does not own).
   // The roster endpoint can include students who are no longer active (ended contract);
   // the group's own student list (/groups/{id}/students — the same set as the group card's
   // "active students") narrows it when this user may read it.
   const [rosterRes, activeRes] = await Promise.allSettled([
-    http.get<ApiResponse<Array<{ student_id: number; student_name: string }>>>(`/coach/groups/${groupId}/roster`),
+    // on_date (live since the freeze release): active, not frozen and under contract on the match day
+    http.get<ApiResponse<Array<{ student_id: number; student_name: string }>>>(`/coach/groups/${groupId}/roster`, onDate ? { params: { on_date: String(onDate).slice(0, 10) } } : undefined),
     http.get<ApiResponse<Array<{ id: number; status?: string }>>>(`/groups/${groupId}/students`),
   ]);
   const activeList = activeRes.status === 'fulfilled' ? activeRes.value?.data?.data : null;

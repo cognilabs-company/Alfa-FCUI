@@ -51,9 +51,11 @@ export function useGroupRosterQuery(groupId: string | number, seasonYear: number
   // stable select → react-query keeps the same array between renders
   const select = useCallback((list: any[]) => rosterNotFrozen(list, onDate), [onDate]);
   return useQuery({
-    queryKey: ['perf-roster', String(groupId || ''), seasonYear],
-    queryFn: () => getGroupRoster(groupId, seasonYear),
+    queryKey: ['perf-roster', String(groupId || ''), seasonYear, onDate ? String(onDate).slice(0, 10) : ''],
+    queryFn: () => getGroupRoster(groupId, seasonYear, onDate),
     select,
+    // changing the match date refetches for that day; keep the current list meanwhile (same group only)
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey?.[1] === String(groupId || '') ? prev : undefined),
     enabled: enabled && Boolean(groupId),
   });
 }

@@ -18,7 +18,7 @@ Holat belgilari:
 
 ---
 
-## 1. O'quvchini muzlatish (freeze) — YANGI
+## 1. O'quvchini muzlatish (freeze) — ISHLAYAPTI (prodda, 2026-12-14)
 
 ### 1.1 Maqsad
 
