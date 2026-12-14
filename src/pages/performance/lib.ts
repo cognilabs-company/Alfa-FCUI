@@ -259,20 +259,14 @@ export const matchTypeOk = (m, type) => (type === 'ext' ? !m.is_internal : type 
 /**
  * Season numbers for the header / summaries, honest about internal matches:
  *  - a group selected → that group's record (internal games oriented to it);
- *  - no group, internal only → no W/D/L / win % / clean sheets (each internal match is one
- *    of our wins and one of our losses), only matches and goals (`noRecord`);
- *  - no group, both types → W/D/L / goals / clean sheets from external matches only;
- *    `internalLeftOut` says how many internal games were left out of the record.
+ *  - no group → every number, the match count too, from external matches only
+ *    ("Ichki guruh" can't be picked without a group — owner, 2026-12-14).
  */
 export function typedSummary(list, gid, type) {
-  if (gid) return { ...summarize(list, gid), noRecord: false, internalLeftOut: 0 };
-  const ext = list.filter((m) => !m.is_internal);
-  const intl = list.filter((m) => m.is_internal);
-  if (type === 'int') {
-    const goals = intl.reduce((a, m) => a + (m.home_score ?? 0) + (m.away_score ?? 0), 0);
-    return { n: intl.length, w: 0, d: 0, l: 0, gf: goals, ga: 0, cs: 0, goals, noRecord: true, internalLeftOut: 0 };
-  }
-  return { ...summarize(ext, null), n: list.length, record: ext.length, noRecord: false, internalLeftOut: intl.length };
+  // a group picked → its own record (internal games oriented to it, filtered by `type` upstream);
+  // all groups → every number (matches too) from external opponents only — internal games need a group
+  if (gid) return summarize(list, gid);
+  return summarize(list.filter((m) => !m.is_internal), null);
 }
 
 export function aggregatePeople(matches, kind) {

@@ -40,6 +40,8 @@ export function PerformanceTable() {
   const [period, setPeriod] = React.useState({ kind: 'all' });
   // external opponents and our own groups against each other are counted apart (default: external)
   const [matchType, setMatchType] = React.useState('ext');   // ext | int | all
+  // internal games only make sense for one picked group: back to "Tashqi raqib" when all groups are shown
+  React.useEffect(() => { if (groupF === 'all' && matchType === 'int') setMatchType('ext'); }, [groupF, matchType]);
   const [sortBy, setSortBy] = React.useState('goals');   // goals | assists | ga | games
   const [openId, setOpenId] = React.useState(null);      // match detail
   const [form, setForm] = React.useState(null);          // {mode:'add'} | {mode:'edit', match}
@@ -116,9 +118,11 @@ export function PerformanceTable() {
     </div>;
   }
 
-  const played = filtered.filter((m) => m.home_score != null && m.status !== 'scheduled');
+  // the numbers (header, O‘yinchilar, Statistika): all groups → external opponents only
+  const numMatches = gid ? filtered : filtered.filter((m) => !m.is_internal);
+  const played = numMatches.filter((m) => m.home_score != null && m.status !== 'scheduled');
   const sm = typedSummary(played, gid, matchType);
-  const winPct = sm.noRecord ? null : ((sm.record ?? sm.n) ? Math.round((sm.w / (sm.record ?? sm.n)) * 100) : 0);
+  const winPct = sm.n ? Math.round((sm.w / sm.n) * 100) : 0;
   const live = allMatches.filter((m) => m.status === 'live');
 
   return (
@@ -153,22 +157,18 @@ export function PerformanceTable() {
 
         <div className="nt-keys" key={seasonYear + ':' + played.length + ':' + groupF + ':' + matchType} data-testid="nt-keys">
           <div className="nt-key"><span className="k">{tr('O‘yinlar')}</span><b className="nt-tab"><Count n={sm.n} /></b>
-            <span className="s">{sm.internalLeftOut ? tr('{n} tasi ichki', { n: sm.internalLeftOut }) : matchType === 'int' ? tr('ichki o‘yinlar') : tr('yakunlangan')}</span></div>
-          {sm.noRecord
-            ? <div className="nt-key na"><span className="k">{tr('G‘alaba')}</span><b className="nt-tab">—</b><span className="s">{tr('Ichki o‘yinda bir guruhimiz yutsa, boshqasi yutqazadi')}</span></div>
-            : <div className="nt-key"><span className="k">{tr('G‘alaba')}</span><b className="nt-tab"><Count n={sm.w} delay={80} /></b><span className="s nt-tab">{tr('{n} durang', { n: sm.d })} · {tr('{n} mag‘lubiyat', { n: sm.l })}</span></div>}
-          {sm.noRecord
-            ? <div className="nt-key"><span className="k">{tr('Gollar')}</span><b className="nt-tab"><Count n={sm.goals} delay={140} /></b><span className="s nt-tab">{tr('jami, ikkala guruh')}</span></div>
-            : <div className="nt-key"><span className="k">{tr('Gollar')}</span><b className="nt-tab"><Count n={sm.gf} delay={140} /><i>:</i><Count n={sm.ga} delay={200} /></b><span className="s nt-tab">{tr('farq {v}', { v: (sm.gf - sm.ga > 0 ? '+' : '') + (sm.gf - sm.ga) })}</span></div>}
-          {sm.noRecord
-            ? <div className="nt-key na"><span className="k">{tr('G‘alaba ulushi')}</span><b className="nt-tab">—</b><span className="s">{tr('Guruhni tanlang — uning ichki natijasi chiqadi')}</span></div>
-            : <div className="nt-key"><span className="k">{tr('G‘alaba ulushi')}</span><b className="nt-tab"><Count n={winPct} delay={260} /><i>%</i></b><span className="s nt-tab">{tr('{n} ta toza himoya', { n: sm.cs })}</span></div>}
+            <span className="s">{matchType === 'int' ? tr('ichki o‘yinlar') : tr('yakunlangan')}</span></div>
+          <div className="nt-key"><span className="k">{tr('G‘alaba')}</span><b className="nt-tab"><Count n={sm.w} delay={80} /></b><span className="s nt-tab">{tr('{n} durang', { n: sm.d })} · {tr('{n} mag‘lubiyat', { n: sm.l })}</span></div>
+          <div className="nt-key"><span className="k">{tr('Gollar')}</span><b className="nt-tab"><Count n={sm.gf} delay={140} /><i>:</i><Count n={sm.ga} delay={200} /></b><span className="s nt-tab">{tr('farq {v}', { v: (sm.gf - sm.ga > 0 ? '+' : '') + (sm.gf - sm.ga) })}</span></div>
+          <div className="nt-key"><span className="k">{tr('G‘alaba ulushi')}</span><b className="nt-tab"><Count n={winPct} delay={260} /><i>%</i></b><span className="s nt-tab">{tr('{n} ta toza himoya', { n: sm.cs })}</span></div>
         </div>
         <p className="nt-keys-note" data-testid="nt-keys-note">{
-          matchType === 'ext' ? (gid ? tr('Faqat tashqi raqiblar bilan o‘yinlar') : tr('Faqat tashqi raqiblar bilan o‘yinlar — ichki o‘yinlar alohida'))
-          : matchType === 'int' ? (gid ? tr('Faqat ichki o‘yinlar — tanlangan guruh nuqtai nazaridan') : tr('Faqat ichki o‘yinlar — guruhlarimiz bir-biriga qarshi'))
-          : gid ? tr('Barcha o‘yinlar — tanlangan guruh nuqtai nazaridan')
-          : tr('Barcha o‘yinlar — G-D-M, gollar va g‘alaba ulushi faqat tashqi raqiblar bo‘yicha')}</p>
+          !gid ? (matchType === 'all'
+            ? tr('Ro‘yxatda ichki o‘yinlar ham bor, raqamlar esa faqat tashqi raqiblar bo‘yicha. Ichki natija — guruh tanlanganda')
+            : tr('Faqat tashqi raqiblar bilan o‘yinlar — ichki o‘yinlar guruh tanlanganda ko‘rinadi'))
+          : matchType === 'ext' ? tr('Faqat tashqi raqiblar bilan o‘yinlar')
+          : matchType === 'int' ? tr('Faqat ichki o‘yinlar — tanlangan guruh nuqtai nazaridan')
+          : tr('Barcha o‘yinlar — tanlangan guruh nuqtai nazaridan')}</p>
       </section>
 
       <div className="nt-tabbar">
@@ -189,8 +189,8 @@ export function PerformanceTable() {
             hiddenInternal={matchType === 'ext' ? allMatches.filter((m) => m.is_internal && inPeriod(m, period) && inGroup(m, gid)).length : 0}
             loading={allQuery.isLoading} error={allQuery.isError} onOpen={setOpenId} onAdd={() => setForm({ mode: 'add' })} />
         )}
-        {tab === 'guruhlar' && <PlayersView matches={filtered} groups={groups} gid={gid} matchType={matchType} sortBy={sortBy} setSortBy={setSortBy} />}
-        {tab === 'stats' && <StatsView matches={filtered} gid={gid} matchType={matchType} groups={gid ? groups.filter((g) => g.id === gid) : groups} />}
+        {tab === 'guruhlar' && <PlayersView matches={numMatches} groups={groups} gid={gid} matchType={matchType} sortBy={sortBy} setSortBy={setSortBy} />}
+        {tab === 'stats' && <StatsView matches={numMatches} gid={gid} matchType={matchType} groups={gid ? groups.filter((g) => g.id === gid) : groups} />}
       </div>
     </div>
   );

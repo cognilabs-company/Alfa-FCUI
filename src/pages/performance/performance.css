@@ -1131,6 +1131,7 @@ span.mini { display: inline-grid; place-items: center; width: 26px; height: 26px
 .nt-typeseg-b:hover { color: var(--text); background: color-mix(in srgb, var(--text) 5%, transparent); }
 .nt-typeseg-b.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 0 var(--border-strong), 0 2px 8px -4px rgba(0, 0, 0, 0.25); }
 .nt-typeseg-b:focus-visible { outline: none; box-shadow: var(--ring); }
+.nt-typeseg-b:disabled { opacity: .42; cursor: not-allowed; background: none; color: var(--text-2); }
 @media (max-width: 720px) {
   .nt-filterbar .nt-filter:has(.nt-typeseg) { flex: 1 1 100%; }
   .nt-typeseg { width: 100%; }
