@@ -1588,6 +1588,19 @@ const UZ = {
   freeze_state_ended: "Tugagan",
   freeze_by: "{name} tomonidan",
   freeze_unsupported: "Muzlatish serverda hali yoqilmagan",
+  // Month mute ("zaglushit") — a whole-month freeze
+  mute_add_btn: "Oyni mute qilish",
+  mute_modal_title: "Oyni mute qilish",
+  mute_modal_sub: "Tanlangan oy to'liq muzlatiladi: qarzga qo'shilmaydi va tranzaksiya yaratmaydi. Faqat to'lanmagan oy uchun.",
+  mute_year: "Yil",
+  mute_month: "Oy",
+  mute_reason_ph: "Masalan: noyabrda kelmagan",
+  mute_save: "Mute qilish",
+  mute_saved: "Oy muted qilindi",
+  mute_chip: "Muted oy",
+  unmute_btn: "Qaytarish",
+  unmute_confirm: "Oyni qayta faollashtirasizmi?",
+  unmute_done: "Oy qayta faollashtirildi",
 };
 
 const RU: typeof UZ = {
@@ -3177,6 +3190,19 @@ const RU: typeof UZ = {
   freeze_state_ended: "Завершена",
   freeze_by: "кем: {name}",
   freeze_unsupported: "Заморозка на сервере ещё не включена",
+  // Month mute ("заглушить") — заморозка на весь месяц
+  mute_add_btn: "Заглушить месяц",
+  mute_modal_title: "Заглушить месяц",
+  mute_modal_sub: "Выбранный месяц полностью замораживается: не идёт в долг и не создаёт транзакцию. Только для неоплаченного месяца.",
+  mute_year: "Год",
+  mute_month: "Месяц",
+  mute_reason_ph: "Например: не приходил в ноябре",
+  mute_save: "Заглушить",
+  mute_saved: "Месяц заглушён",
+  mute_chip: "Заглушён",
+  unmute_btn: "Вернуть",
+  unmute_confirm: "Снова активировать месяц?",
+  unmute_done: "Месяц снова активен",
 };
 
 type LangKey = keyof typeof UZ;

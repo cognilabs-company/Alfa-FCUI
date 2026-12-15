@@ -188,3 +188,16 @@ export async function apiEndStudentFreeze(id, freezeId, body) {
 export async function apiCancelStudentFreeze(id, freezeId) {
   return apiFetch(`/students/${id}/freezes/${freezeId}`, { method: 'DELETE' });
 }
+
+/* Mute (zaglushit) a whole calendar month — one-click wrapper over a whole-month
+ * freeze. The backend rejects muting a month that is already PAID (400), so a
+ * real payment is never stranded. docs/BACKEND_TALABLAR.md §1. */
+export async function apiMuteStudentMonth(id, year, month, reason) {
+  return apiFetch(`/students/${id}/freezes/mute-month`, {
+    method: 'POST',
+    body: JSON.stringify({ year, month, reason: reason || null }),
+  });
+}
+export async function apiUnmuteStudentMonth(id, year, month) {
+  return apiFetch(`/students/${id}/freezes/mute-month?year=${year}&month=${month}`, { method: 'DELETE' });
+}
