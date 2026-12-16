@@ -74,7 +74,7 @@ const RULES = [
   [/^Bu dars uchun davomat allaqachon qilib bo'lingan\..*$/i, "Bu dars uchun davomat allaqachon qilib bo'lingan. Bir darsga faqat bir marta davomat qilish mumkin.", 'Посещаемость для этой сессии уже отмечена. Отмечать можно только один раз.'],
 
   // Performance table
-  [/^Performance table not found for this season$/i, 'Bu mavsum uchun natijalar jadvali topilmadi', 'Таблица результатов для этого сезона не найдена'],
+  [/^Performance table not found for this season$/i, 'Bu mavsum uchun o‘yinlar ma’lumoti topilmadi', 'Данные матчей за этот сезон не найдены'],
   [/^Column not found for this group$/i, 'Bu guruh uchun ustun topilmadi', 'Колонка для этой группы не найдена'],
   [/^Duplicate student_id in (?:column values|rows payload)$/i, "Takroriy o'quvchi ID yuborildi", 'Отправлен дублирующийся ID ученика'],
   [/^match_ids must exactly match the table's current columns$/i, 'Ustunlar jadvalning joriy ustunlariga mos kelishi kerak', 'Колонки должны совпадать с текущими колонками таблицы'],

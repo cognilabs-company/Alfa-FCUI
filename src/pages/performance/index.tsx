@@ -148,7 +148,7 @@ export function PerformanceTable() {
           </div>
         </div>
         <div className="nt-hero-title">
-          <h1 className="nt-h1">{tr('Natijalar')}</h1>
+          <h1 className="nt-h1">{tr('O‘yinlar')}</h1>
           <p className="nt-hero-sub">{tr('O‘yinlar hisobi, tarkiblar va mavsum ko‘rsatkichlari — bir joyda.')}</p>
           {live.length > 0 && (
             <div className="nt-head-live">
@@ -184,7 +184,7 @@ export function PerformanceTable() {
 
       <div className="nt-tabbar">
         <Segmented value={tab} onChange={setTab} ariaLabel={tr('Bo‘limlar')} variant="tabs" options={[
-          { value: 'jadval', label: tr('Jadval') },
+          { value: 'jadval', label: tr('Ro‘yxat') },
           { value: 'guruhlar', label: tr('O‘yinchilar') },
           { value: 'stats', label: tr('Statistika') },
         ]} />

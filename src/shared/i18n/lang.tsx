@@ -12,7 +12,7 @@ const UZ = {
   nav_students: "O'quvchilar",
   nav_groups: 'Guruhlar',
   nav_sessions: 'Trening sessiyalari',
-  nav_performance: 'Natijaviy jadval',
+  nav_performance: "O'yinlar",
   nav_contracts: 'Shartnomalar',
   nav_transactions: 'Tranzaksiyalar',
   nav_reports: 'Hisobotlar',
@@ -406,7 +406,7 @@ const UZ = {
   sessions_err_plans: 'Tekshiring: {dates}',
   sessions_created: '{n} ta sessiya yaratildi',
   // Performance
-  performance_title: 'Natijaviy jadval',
+  performance_title: "O'yinlar",
   // Contracts
   contracts_title: 'Shartnomalar',
   contracts_search: 'Shartnoma raqami yoki o\'quvchi ismi...',
@@ -1614,7 +1614,7 @@ const RU: typeof UZ = {
   nav_students: 'Ученики',
   nav_groups: 'Группы',
   nav_sessions: 'Тренировочные сессии',
-  nav_performance: 'Таблица результатов',
+  nav_performance: 'Матчи',
   nav_contracts: 'Контракты',
   nav_transactions: 'Транзакции',
   nav_reports: 'Отчёты',
@@ -2008,7 +2008,7 @@ const RU: typeof UZ = {
   sessions_err_plans: 'Проверьте: {dates}',
   sessions_created: 'Создана {n} сессия|Созданы {n} сессии|Создано {n} сессий',
   // Performance
-  performance_title: 'Таблица результатов',
+  performance_title: 'Матчи',
   // Contracts
   contracts_title: 'Контракты',
   contracts_search: 'Номер контракта или имя ученика...',
