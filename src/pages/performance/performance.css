@@ -1205,3 +1205,13 @@ span.mini { display: inline-grid; place-items: center; width: 26px; height: 26px
   .pm-groups .nt-gt-row { grid-template-columns: minmax(0, 1fr) 62px 56px 48px; }
   .nt-gtable .pm-cover { padding: 0 16px 4px; }
 }
+
+/* ===================== Coach scope: another coach's match is view-only ===================== */
+.nt-viewonly { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+.nt-viewonly svg { flex: none; color: var(--muted); }
+.nt-field-hint.warn.nt-int-none { margin: 10px 24px 0; align-items: flex-start; line-height: 1.45; }
+.nt-int-none svg { margin-top: 2px; }
+@media (max-width: 720px) {
+  .nt-field-hint.warn.nt-int-none { margin: 10px 16px 0; }
+  .nt-viewonly { padding: 6px 10px; font-size: 12px; line-height: 1.3; border-radius: 12px; }
+}

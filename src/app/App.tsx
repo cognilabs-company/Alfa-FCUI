@@ -284,7 +284,7 @@ function AppShell() {
             canEditGroups={hasPerm(T.role, 'groups:edit') || permissions.some(p => (typeof p === 'string' ? p : p?.code || p?.name) === 'groups:edit')} />}
           {(route === 'sessions' || route === 'attendance') && <SessionsScreen onMark={(id) => { setSessionId(id); setRoute('attendance-mark'); }}/>}
           {route === 'attendance-mark' && <AttendanceMark sessionId={sessionId} onBack={() => navigate('sessions')}/>}
-          {route === 'performance' && <PerformanceTable/>}
+          {route === 'performance' && <PerformanceTable canManageAll={Boolean(currentUser?.is_super_admin) || permissions.some(p => (typeof p === 'string' ? p : p?.code || p?.name) === 'sessions:manage')}/>}
           {route === 'contracts' && <ContractsScreen onOpenContract={(id) => { setContractId(id); setRoute('contracts-view'); }} onNavigateToStudent={(id) => { setStudentId(id); setRoute('students-profile'); }} onToast={showToast}/>}
           {route === 'contracts-view' && <ContractView contractId={contractId} onBack={() => navigate('contracts')} onToast={showToast} onNavigateToStudent={(id) => { setStudentId(id); setRoute('students-profile'); }}/>}
           {route === 'transactions' && <TransactionsScreen onToast={showToast} onOpenStudent={(id) => { setStudentId(id); setRoute('students-profile'); }}/>}

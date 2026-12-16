@@ -29,7 +29,7 @@ import { MatchForm, openFormAfterReload } from './form';
 
 const I = Icon;
 
-export function PerformanceTable() {
+export function PerformanceTable({ canManageAll = true }) {
   useNtLang(); // every string below follows the app language
   const qc = useQueryClient();
   const currentYear = new Date().getFullYear();
@@ -106,11 +106,16 @@ export function PerformanceTable() {
   if (groups.length === 0) return <div className="empty" style={{ padding: 48 }}>{tr('Sizga biriktirilgan guruh yo‘q.')}</div>;
 
   const openMatch = openId != null ? allMatches.find((m) => m.id === openId) : null;
+  // A plain coach (no sessions:manage) may only change matches of their own groups; a match that
+  // involves another coach's group is view-only (the backend answers 403 on PUT / PATCH state / DELETE).
+  const ownIds = new Set(groups.map((g) => g.id));
+  const viewOnly = (m) => !canManageAll && [m.home_group_id, m.is_internal ? m.away_group_id : null]
+    .some((id) => id != null && !ownIds.has(id));
 
   // ---- detail view takes over the page (one click in / one click back) ----
   if (openMatch && !form) {
     return <div className="nt-page" ref={rootRef}>
-      <MatchDetail m={openMatch} groups={groups} ownGoals={ownGoals} onBack={() => setOpenId(null)}
+      <MatchDetail m={openMatch} groups={groups} ownGoals={ownGoals} readOnly={viewOnly(openMatch)} onBack={() => setOpenId(null)}
         onEdit={() => { setForm({ mode: 'edit', match: openMatch }); }}
         onDelete={async () => { if (await handleDelete(openMatch)) setOpenId(null); }}
         onChanged={refetchAll} />

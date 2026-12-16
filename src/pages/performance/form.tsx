@@ -714,6 +714,9 @@ export function MatchForm({ groups, oppGroups, seasonYear, initial, defaultGroup
             <input type="text" className="input" value={tour} onChange={(e) => setTour(e.target.value)} placeholder={tr('Tur raqami yoki bosqich')} />
           </div>
         </div>
+        {type === 'int' && oppOptions.length === 0 && (
+          <p className="nt-field-hint warn nt-int-none" data-testid="int-no-opponent"><I.Info size={13} /> {tr('Ichki o‘yin uchun sizga kamida 2 ta guruh biriktirilgan bo‘lishi kerak. Boshqa guruh bilan o‘yinni “Tashqi raqib” sifatida yozing.')}</p>
+        )}
         <div className={'nt-fgrid ' + (status === 'live' ? 'two' : 'one')}>
           <div className="nt-field">
             <label htmlFor="nt-duration">{tr('O‘yin davomiyligi (daqiqa)')}</label>

@@ -452,4 +452,6 @@ const RU = {
   'Jami daqiqa': 'Всего минут',
   'Kelish': 'Явка',
   'Davomiylik kiritilmasa, o‘yin vaqti 90 daqiqa deb taxminiy hisoblanadi': 'Если не указать длительность, игровое время будет посчитано примерно — как 90 минут',
+  'Boshqa trener guruhi bilan o‘yin — faqat ko‘rish': 'Матч с группой другого тренера — только просмотр',
+  'Ichki o‘yin uchun sizga kamida 2 ta guruh biriktirilgan bo‘lishi kerak. Boshqa guruh bilan o‘yinni “Tashqi raqib” sifatida yozing.': 'Для внутреннего матча за вами должно быть закреплено минимум 2 группы. Матч с другой группой запишите как «Внешний соперник».',
 };

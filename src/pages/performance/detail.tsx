@@ -12,7 +12,7 @@ import { tr } from './i18n';
 
 const I = Icon;
 
-export function MatchDetail({ m, groups, ownGoals = false, onBack, onEdit, onDelete, onChanged }) {
+export function MatchDetail({ m, groups, ownGoals = false, readOnly = false, onBack, onEdit, onDelete, onChanged }) {
   const isLive = m.status === 'live';
   const sched = m.status === 'scheduled';
   const o = outcome(m.home_score, m.away_score);
@@ -27,8 +27,12 @@ export function MatchDetail({ m, groups, ownGoals = false, onBack, onEdit, onDel
       <div className="nt-subhead">
         <button className="nt-back" onClick={onBack}><I.ChevronLeft size={16} /> {tr('O‘yinlar')}</button>
         <span className="sp" />
-        <button className="btn" onClick={onEdit}><I.Edit size={15} /> <span className="lbl">{tr('Tahrirlash')}</span></button>
-        <button className="btn ghost danger-ghost nt-del" onClick={onDelete} aria-label={tr('O‘chirish')} title={tr('O‘chirish')}><I.Trash2 size={15} /> <span className="lbl">{tr('O‘chirish')}</span></button>
+        {readOnly
+          ? <span className="nt-viewonly" data-testid="match-view-only"><I.Eye size={15} /> {tr('Boshqa trener guruhi bilan o‘yin — faqat ko‘rish')}</span>
+          : <>
+            <button className="btn" onClick={onEdit}><I.Edit size={15} /> <span className="lbl">{tr('Tahrirlash')}</span></button>
+            <button className="btn ghost danger-ghost nt-del" onClick={onDelete} aria-label={tr('O‘chirish')} title={tr('O‘chirish')}><I.Trash2 size={15} /> <span className="lbl">{tr('O‘chirish')}</span></button>
+          </>}
       </div>
 
       <section className={'nt-score' + (isLive ? ' live' : '') + (o && !isLive && !sched && !m.is_internal ? ' res-' + o.toLowerCase() : '')}>
@@ -59,7 +63,7 @@ export function MatchDetail({ m, groups, ownGoals = false, onBack, onEdit, onDel
         </div>
       </section>
 
-      {isLive ? <LiveDesk m={m} onChanged={onChanged} ownGoals={ownGoals} /> : (sched ? <StartLive m={m} onChanged={onChanged} /> : null)}
+      {readOnly ? null : isLive ? <LiveDesk m={m} onChanged={onChanged} ownGoals={ownGoals} /> : (sched ? <StartLive m={m} onChanged={onChanged} /> : null)}
 
       {events.some((e) => e.min != null) && <Timeline m={m} events={events} />}
 
