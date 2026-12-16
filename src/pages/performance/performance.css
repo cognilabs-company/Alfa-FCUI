@@ -1256,3 +1256,63 @@ span.mini { display: inline-grid; place-items: center; width: 26px; height: 26px
   .cmp-h .id b { white-space: normal; font-size: 12.5px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .cmp-h .id em { display: none; }
 }
+
+/* ---------------- O‘quvchi kartalari (cards.tsx) ---------------- */
+.sc { margin-bottom: 18px; }
+.sc .sc-body { padding: 0 24px 22px; }
+.sc-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.sc-count { font-size: 13px; font-weight: 600; color: var(--muted); }
+.sc-search { display: flex; align-items: center; gap: 8px; height: 38px; min-width: 240px; padding: 0 10px 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--muted); }
+.sc-search:focus-within { border-color: var(--border-strong); box-shadow: var(--ring); }
+.sc-search input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none; color: var(--text); font: 500 14px/1 var(--font-sans); }
+.sc-search button { display: inline-grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.sc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 12px; }
+.sc-card { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 14px 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: var(--text); text-align: left; cursor: pointer; overflow: hidden; font: inherit;
+  transition: border-color .15s ease, transform .15s ease, box-shadow .15s ease; animation: nt-rise .35s ease both; animation-delay: calc(var(--i, 0) * 18ms); }
+.sc-card:hover { border-color: var(--border-strong); transform: translateY(-1px); box-shadow: 0 6px 18px -12px rgba(0, 0, 0, 0.35); }
+.sc-card:focus-visible { outline: none; box-shadow: var(--ring); }
+.sc-card.idle { opacity: .62; }
+.sc-tag { margin-left: auto; align-self: center; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border); font: 700 10px/1.5 var(--font-sans); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); background: var(--surface); }
+.sc-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.sc-av { display: inline-grid; place-items: center; flex: none; border-radius: 50%; color: #fff; font: 800 12px/1 var(--font-sans); letter-spacing: .02em; }
+.sc-av.md { width: 38px; height: 38px; }
+.sc-head .nm { font-size: 14px; font-weight: 700; line-height: 1.25; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sc-hl { display: flex; align-items: baseline; gap: 6px; }
+.sc-hl b { font-size: 28px; font-weight: 800; line-height: 1; letter-spacing: -0.01em; }
+.sc-hl small { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.sc-sub { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; color: var(--muted); }
+.sc-sub b { color: var(--text); font-weight: 800; }
+.sc-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: color-mix(in srgb, var(--text) 6%, transparent); }
+.sc-bar::after { content: ''; position: absolute; inset: 0 auto 0 0; width: calc(var(--w, 0) * 100%); background: var(--accent); }
+/* detail */
+.sc-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pm-kpi.hl b { color: var(--accent-ink, var(--text)); }
+.sc-trend { margin: 4px 0 18px; padding: 14px 14px 10px; border: 1px solid var(--border); border-radius: 10px; }
+.sc-trend-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.sc-trend-h .k { font: 700 10.5px/1.2 var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.sc-trend-h .lg { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.sc-trend-h .lg i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-left: 6px; }
+.sc-trend-h .lg i.pl { background: var(--accent); }
+.sc-trend-h .lg i.av { background: color-mix(in srgb, var(--text) 10%, transparent); }
+.sc-bars { display: grid; grid-template-columns: repeat(var(--n), minmax(14px, 48px)); justify-content: start; gap: 8px; align-items: end; overflow-x: auto; padding-bottom: 2px; }
+.sc-col { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-end; gap: 4px; height: 130px; min-width: 14px; }
+.sc-col .tags { display: flex; justify-content: center; gap: 2px; min-height: 14px; }
+.sc-col .tags b { font: 800 9.5px/14px var(--font-sans); padding: 0 3px; border-radius: 3px; }
+.sc-col .tags .g { background: var(--accent); color: var(--accent-contrast); }
+.sc-col .tags .a { background: color-mix(in srgb, var(--text) 14%, transparent); color: var(--text); }
+.sc-col .track { position: relative; height: calc(max(var(--h, 0), 0.06) * 100px); border-radius: 4px 4px 2px 2px; background: color-mix(in srgb, var(--text) 9%, transparent); overflow: hidden; }
+.sc-col .fill { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--f, 0) * 100%); background: var(--accent); border-radius: inherit; }
+.sc-col .fill.simple { background: repeating-linear-gradient(135deg, var(--accent) 0 4px, color-mix(in srgb, var(--accent) 45%, transparent) 4px 8px); }
+.sc-col .fill.none { background: none; }
+.sc-col .v { text-align: center; font-size: 10.5px; color: var(--muted); }
+.sc-sec { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font: 700 10.5px/1.2 var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+@media (max-width: 640px) {
+  .sc .sc-body { padding: 0 14px 16px; }
+  .sc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .sc-card { padding: 12px 12px 14px; gap: 8px; }
+  .sc-av.md { width: 32px; height: 32px; font-size: 11px; }
+  .sc-head .nm { font-size: 13px; }
+  .sc-hl b { font-size: 24px; }
+  .sc-search { min-width: 0; width: 100%; }
+  .sc-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
