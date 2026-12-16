@@ -112,6 +112,27 @@ export async function getGroupPerformanceTable(groupId: string | number, seasonY
 
 // Does the API accept goal kinds (own goals)? Read once from the public OpenAPI document:
 // MatchGoalInput.kind exists only on a backend with own-goal support.
+/** Playing time ("o'yin vaqti") per player / group: GET /coach/performance/player-minutes. */
+export async function getPlayerMinutes(params: {
+  season_year: number; date_from?: string | null; date_to?: string | null;
+  group_id?: number | null; match_type?: string; student_id?: number | null;
+}): Promise<any> {
+  const q: Record<string, any> = {};
+  Object.entries(params).forEach(([k, v]) => { if (v !== null && v !== undefined && v !== '') q[k] = v; });
+  const { data } = await http.get<ApiResponse<any>>('/coach/performance/player-minutes', { params: q });
+  return data.data;
+}
+
+/** The playing-time view needs the endpoint in the API (prod keeps the old ranking until then). */
+export async function getPlayerMinutesSupport(): Promise<boolean> {
+  try {
+    const { data } = await http.get<any>('/openapi.json');
+    return Boolean(data?.paths?.['/coach/performance/player-minutes']);
+  } catch {
+    return false;
+  }
+}
+
 /** "Oddiy o'yin" (no substitutions) needs MatchCreate.tracking_mode in the API. */
 export async function getTrackingModeSupport(): Promise<boolean> {
   try {

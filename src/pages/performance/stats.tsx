@@ -5,8 +5,9 @@ import { summarize, typedSummary, forGroup, outcome, outWord, aggregatePeople, f
 import { Count, Ring, Crest, ResultMark, CardHead } from './ui';
 import { Icon } from '@/shared/ui/icons';
 import { tr } from './i18n';
+import { GroupMinutesCard } from './minutes';
 
-export function StatsView({ matches, groups, gid = null, matchType = 'all' }) {
+export function StatsView({ matches, groups, gid = null, matchType = 'all', minutesApi = false, minutesParams = null }) {
   const played = matches.filter((m) => m.home_score != null && m.status !== 'scheduled');
   const sm = typedSummary(played, gid, matchType);
   const rec = sm.n;
@@ -114,6 +115,8 @@ export function StatsView({ matches, groups, gid = null, matchType = 'all' }) {
           </div>
         </section>
       </div>
+
+      {minutesApi && minutesParams && <GroupMinutesCard params={minutesParams} />}
 
       <div className="nt-boards">
         <PeopleBoard k={tr('To‘purarlar')} title={tr('Eng ko‘p gol')} people={scorers} groups={groups} unit="goal" icon={Icon.Ball} tone="green" />

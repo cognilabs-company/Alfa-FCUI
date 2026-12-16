@@ -5,6 +5,7 @@ import { typedSummary, initials, isPlayerGoal } from './lib';
 import { Count, Segmented, Crest, CardHead } from './ui';
 import { Icon } from '@/shared/ui/icons';
 import { tr } from './i18n';
+import { MinutesRanking } from './minutes';
 
 const COLS = () => [
   { key: 'games', label: tr('O‘yin'), short: tr('O‘') },
@@ -14,7 +15,7 @@ const COLS = () => [
   { key: 'ga', label: tr('G+A'), short: tr('G+A') },
 ];
 
-export function PlayersView({ matches, groups, gid, matchType = 'all', sortBy, setSortBy }) {
+export function PlayersView({ matches, groups, gid, matchType = 'all', sortBy, setSortBy, minutesApi = false, minutesParams = null }) {
   // matches arrive already filtered by period + group; gid = null means every group
   const scoped = matches;
   const mine = (x) => (gid ? x.group_id === gid : groups.some((g) => g.id === x.group_id));
@@ -58,7 +59,8 @@ export function PlayersView({ matches, groups, gid, matchType = 'all', sortBy, s
         </div>
       </div>
 
-      {list.length === 0
+      {minutesApi && minutesParams ? <MinutesRanking params={minutesParams} gid={gid} />
+        : list.length === 0
         ? <div className="nt-empty">
             <div className="t">{tr('Bu tanlov bo‘yicha statistika yo‘q')}</div>
             <div className="s">{tr('O‘yin qo‘shilgach, o‘yinchilar reytingi shu yerda chiqadi.')}</div>

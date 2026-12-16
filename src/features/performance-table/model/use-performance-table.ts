@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   getCoachGroups, getAllGroups, getGroupPerformanceTable,
-  getAllMatches, getGroupMatches, getGroupRoster, getOwnGoalSupport, getTrackingModeSupport, rosterNotFrozen,
+  getAllMatches, getGroupMatches, getGroupRoster, getOwnGoalSupport, getTrackingModeSupport, getPlayerMinutes, getPlayerMinutesSupport, rosterNotFrozen,
 } from '../../../entities/performance/api/performance-api';
 
 export function useCoachGroupsQuery() {
@@ -66,4 +66,19 @@ export function useOwnGoalSupportQuery() {
 
 export function useTrackingModeSupportQuery() {
   return useQuery({ queryKey: ['perf-tracking-mode-support'], queryFn: getTrackingModeSupport, staleTime: Infinity, retry: false });
+}
+
+export function usePlayerMinutesSupportQuery() {
+  return useQuery({ queryKey: ['perf-player-minutes-support'], queryFn: getPlayerMinutesSupport, staleTime: Infinity, retry: false });
+}
+
+/** playing time for the current filters (+ one student's match list when student_id is set) */
+export function usePlayerMinutesQuery(params, enabled = true) {
+  return useQuery({
+    queryKey: ['perf-player-minutes', params],
+    queryFn: () => getPlayerMinutes(params),
+    enabled: enabled && Boolean(params?.season_year),
+    staleTime: 30_000,
+    placeholderData: (prev) => prev,
+  });
 }

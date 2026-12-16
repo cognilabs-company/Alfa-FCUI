@@ -13,11 +13,11 @@ import React from 'react';
 import './performance.css';
 import { Icon } from '@/shared/ui/icons';
 import { apiDeletePerformanceMatch } from '@/shared/api';
-import { useCoachGroupsQuery, useAllGroupsQuery, useAllMatchesQuery, useOwnGoalSupportQuery, useTrackingModeSupportQuery } from '@/features/performance-table/model/use-performance-table';
+import { useCoachGroupsQuery, useAllGroupsQuery, useAllMatchesQuery, useOwnGoalSupportQuery, useTrackingModeSupportQuery, usePlayerMinutesSupportQuery } from '@/features/performance-table/model/use-performance-table';
 import { SearchableSelect } from '@/shared/ui/controls';
 import { notify, confirmDialog } from '@/shared/ui/dialogs';
 import { useQueryClient } from '@tanstack/react-query';
-import { hasData, inPeriod, inGroup, apiHasDuration, matchTypeOk, typedSummary } from './lib';
+import { hasData, inPeriod, inGroup, apiHasDuration, matchTypeOk, typedSummary, periodBounds } from './lib';
 import { Count, Segmented, LiveDot, Crest } from './ui';
 import { tr, useNtLang } from './i18n';
 import { FilterBar } from './filters';
@@ -60,6 +60,12 @@ export function PerformanceTable() {
   // "Oddiy o'yin" (no substitutions) needs `tracking_mode` in the API; until then every match is full
   const trackingQuery = useTrackingModeSupportQuery();
   const simpleMode = Boolean(trackingQuery.data) || (allQuery.data || []).some((m) => 'tracking_mode' in m);
+  // playing time ("o'yin vaqti") comes from the server when it has the endpoint; until then the old ranking stays
+  const minutesSupport = usePlayerMinutesSupportQuery();
+  const minutesApi = Boolean(minutesSupport.data);
+  const pb = periodBounds(period);
+  // same rule as every other number here: all groups → external opponents only
+  const minutesParams = { season_year: seasonYear, date_from: pb.from || null, date_to: pb.to || null, group_id: gid, match_type: gid ? matchType : 'ext' };
   const allMatches = React.useMemo(() => (allQuery.data || []).filter(hasData), [allQuery.data]);
   // no date / group params in the API → filter the fetched season on the client
   const filtered = React.useMemo(() => allMatches.filter((m) => inPeriod(m, period) && inGroup(m, gid) && matchTypeOk(m, matchType)),
@@ -84,7 +90,7 @@ export function PerformanceTable() {
     else { const mm = (allQuery.data || []).find((x) => x.id === o.id); if (mm) setForm({ mode: 'edit', match: mm }); }
   }, [allQuery.isSuccess]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function refetchAll() { qc.invalidateQueries({ queryKey: ['perf-all-matches'] }); }
+  function refetchAll() { qc.invalidateQueries({ queryKey: ['perf-all-matches'] }); qc.invalidateQueries({ queryKey: ['perf-player-minutes'] }); }
 
   async function handleDelete(m) {
     const ok = await confirmDialog(tr('"{name}" o‘yinini o‘chirasizmi?', { name: `${m.home_group_name} ${m.home_score ?? ''}:${m.away_score ?? ''} ${m.away_name || ''}` }), { danger: true });
@@ -116,6 +122,7 @@ export function PerformanceTable() {
         defaultGroupId={gid || (groups.length === 1 ? groups[0].id : null)}
         ownGoals={ownGoals}
         simpleMode={simpleMode}
+        minutesApi={minutesApi}
         legacyDuration={(allQuery.data || []).length > 0 && !(allQuery.data || []).some(apiHasDuration)}
         onCancel={() => setForm(null)}
         onDone={() => { setForm(null); refetchAll(); }} />
@@ -193,8 +200,8 @@ export function PerformanceTable() {
             hiddenInternal={matchType === 'ext' ? allMatches.filter((m) => m.is_internal && inPeriod(m, period) && inGroup(m, gid)).length : 0}
             loading={allQuery.isLoading} error={allQuery.isError} onOpen={setOpenId} onAdd={() => setForm({ mode: 'add' })} />
         )}
-        {tab === 'guruhlar' && <PlayersView matches={numMatches} groups={groups} gid={gid} matchType={matchType} sortBy={sortBy} setSortBy={setSortBy} />}
-        {tab === 'stats' && <StatsView matches={numMatches} gid={gid} matchType={matchType} groups={gid ? groups.filter((g) => g.id === gid) : groups} />}
+        {tab === 'guruhlar' && <PlayersView matches={numMatches} groups={groups} gid={gid} matchType={matchType} sortBy={sortBy} setSortBy={setSortBy} minutesApi={minutesApi} minutesParams={minutesParams} />}
+        {tab === 'stats' && <StatsView matches={numMatches} gid={gid} matchType={matchType} groups={gid ? groups.filter((g) => g.id === gid) : groups} minutesApi={minutesApi} minutesParams={minutesParams} />}
       </div>
     </div>
   );

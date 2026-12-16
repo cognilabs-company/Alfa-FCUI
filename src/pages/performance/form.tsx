@@ -173,7 +173,7 @@ export function openFormAfterReload() {
   } catch { return null; }
 }
 
-export function MatchForm({ groups, oppGroups, seasonYear, initial, defaultGroupId, legacyDuration = false, ownGoals = false, simpleMode = false, onCancel, onDone }) {
+export function MatchForm({ groups, oppGroups, seasonYear, initial, defaultGroupId, legacyDuration = false, ownGoals = false, simpleMode = false, minutesApi = false, onCancel, onDone }) {
   const editing = Boolean(initial);
   const initType = initial ? (initial.is_internal ? 'int' : 'ext') : 'ext';
   const [type, setType] = React.useState(initType);
@@ -722,6 +722,7 @@ export function MatchForm({ groups, oppGroups, seasonYear, initial, defaultGroup
             <p className="nt-field-hint">{durN
               ? tr('Xronologiya 0–{n}’ bo‘lib chiziladi.', { n: durN })
               : tr('Bo‘sh qolsa, xronologiya 90 daqiqa deb chiziladi. 1–{max} daqiqa.', { max: DURATION_MAX })}</p>
+            {minutesApi && !simple && !durN && <p className="nt-field-hint warn" data-testid="dur-estimate-note"><I.Info size={13} /> {tr('Davomiylik kiritilmasa, o‘yin vaqti 90 daqiqa deb taxminiy hisoblanadi')}</p>}
           </div>
           {status === 'live' && (
             <div className="nt-field">
