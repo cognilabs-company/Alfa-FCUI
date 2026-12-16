@@ -296,8 +296,8 @@ function AppShell() {
             />
           )}
           {route === 'settings' && <SettingsScreen theme={T.theme} setTheme={(th) => T.setTweak('theme', th)}/>}
-          {route === 'reports' && <ReportsScreen onNav={navigate}/>}
-          {route === 'reports-debtors' && <ReportsScreen initialTab="debtors" onNav={navigate}/>}
+          {route === 'reports' && <ReportsScreen onNav={navigate} canEditStudents={(hasPerm(T.role, 'students:edit') || permissions.some(p => (typeof p === 'string' ? p : p?.code || p?.name) === 'students:edit'))}/>}
+          {route === 'reports-debtors' && <ReportsScreen initialTab="debtors" onNav={navigate} canEditStudents={(hasPerm(T.role, 'students:edit') || permissions.some(p => (typeof p === 'string' ? p : p?.code || p?.name) === 'students:edit'))}/>}
           {route === 'waiting-list' && <WaitingListScreen onToast={showToast}/>}
           {route === 'payroll' && (
             <PayrollScreen onToast={showToast}

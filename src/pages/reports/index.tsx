@@ -80,11 +80,13 @@ import { LedgerTab } from './ledger';
 import { StudentPaymentsTab } from './student-payments';
 import { AttendanceTab } from './attendance';
 import { FeeDistributionTab } from './fee-distribution';
+import { WaivedMonthsTab } from './waived-months';
+import { useWaivedSupport } from '@/shared/lib/freeze';
 import { PeriodPicker } from '@/shared/ui/period-picker';
 import { useReportPeriod } from '@/shared/lib/selected-month';
 import { avatarColor } from '@/shared/lib/avatar';
 
-export function ReportsScreen({ initialTab = 'ledger', onNav } = {}) {
+export function ReportsScreen({ initialTab = 'ledger', onNav, canEditStudents = false } = {}) {
   const I = Icon;
   const { t } = useT();
   // Debtors and payers live in "To'lovlar" now, the dashboard and finance
@@ -95,6 +97,8 @@ export function ReportsScreen({ initialTab = 'ledger', onNav } = {}) {
   const spInitialStatus = legacy[initialTab]?.[1] || 'all';
   // one period for every tab: a month or a from–to range
   const period = useReportPeriod();
+  // "Yopilgan oylar" only once the backend lists GET /reports/waived-months
+  const waivedOn = useWaivedSupport();
   const [groups, setGroups] = React.useState([]);
 
   React.useEffect(() => {
@@ -154,6 +158,7 @@ export function ReportsScreen({ initialTab = 'ledger', onNav } = {}) {
             { id: 'student-payments', label: t('sp_tab') },
             { id: 'fees', label: t('fd_tab') },
             { id: 'attendance', label: t('rpt_attendance') },
+            ...(waivedOn ? [{ id: 'waived', label: t('waived_tab') }] : []),
           ].map(tb => (
             <button key={tb.id} type="button" className={'tab' + (tab === tb.id ? ' active' : '')} onClick={() => setTab(tb.id)}>{tb.label}</button>
           ))}
@@ -169,11 +174,13 @@ export function ReportsScreen({ initialTab = 'ledger', onNav } = {}) {
 
       {tab === 'analytics' && <AnalyticsTab period={period} onNav={onNav}/>}
 
-      {tab === 'student-payments' && <StudentPaymentsTab period={period} groups={groups} initialStatus={spInitialStatus}/>}
+      {tab === 'student-payments' && <StudentPaymentsTab period={period} groups={groups} initialStatus={spInitialStatus} canEdit={canEditStudents}/>}
 
       {tab === 'fees' && <FeeDistributionTab period={period}/>}
 
       {tab === 'attendance' && <AttendanceTab period={period}/>}
+
+      {tab === 'waived' && waivedOn && <WaivedMonthsTab period={period} groups={groups}/>}
 
 
     </div>

@@ -12,6 +12,9 @@ import { fmt, fmtMoneyRoll, monthShort, todayISO } from '@/shared/lib/format';
 import { periodLabel } from '@/shared/lib/selected-month';
 import { PaymentsByGroup } from './payments-by-group';
 import { ExpenseStatusBadge, useMoney } from '@/widgets/expenses';
+import { MuteMonthModal } from '@/pages/students/freeze';
+import { useFreezeSupport } from '@/shared/lib/freeze';
+import { notify } from '@/shared/ui/dialogs';
 
 const PAGE_SIZE = 50;
 const num = (v) => Number(v) || 0;
@@ -27,7 +30,7 @@ export function monthTag(label, lang) {
  * with what they owed, paid and still owe, by month, with the totals above —
  * for the months of the Reports period, or since each contract began.
  */
-export function StudentPaymentsTab({ period, groups = [], initialStatus = 'all' }) {
+export function StudentPaymentsTab({ period, groups = [], initialStatus = 'all', canEdit = false }) {
   const I = Icon;
   const { t, tp, lang } = useT();
   const money = useMoney();
@@ -44,6 +47,11 @@ export function StudentPaymentsTab({ period, groups = [], initialStatus = 'all' 
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState('');
   const [unsupported, setUnsupported] = React.useState(false);
+  // "Oyni yopish" (zaglushit) straight from a debtor's row — students:edit only, once the freeze API exists
+  const freezeOn = useFreezeSupport();
+  const canMute = canEdit && freezeOn;
+  const [muting, setMuting] = React.useState(null); // { student, year, month }
+  const [reload, setReload] = React.useState(0);
 
   React.useEffect(() => { setPage(1); }, [allTime, from_date, to_date, groupId, listStatus]);
 
@@ -65,7 +73,7 @@ export function StudentPaymentsTab({ period, groups = [], initialStatus = 'all' 
       })
       .finally(() => alive && setLoading(false));
     return () => { alive = false; };
-  }, [allTime, from_date, to_date, groupId, listStatus, page, period.version]);
+  }, [allTime, from_date, to_date, groupId, listStatus, page, period.version, reload]);
 
   if (unsupported) {
     return (
@@ -197,10 +205,22 @@ export function StudentPaymentsTab({ period, groups = [], initialStatus = 'all' 
                           <span style={{ width: `${Math.max(paidPct, total > 0 ? 3 : 0)}%` }}/>
                         </div>
                         {unpaid.length > 0 && (
-                          <div className="sp-months" title={unpaid.map(l => monthTag(l, lang)).join(', ')}>
-                            {unpaid.slice(0, 3).map(l => <span key={l} className="chip danger">{monthTag(l, lang)}</span>)}
+                          <div className="sp-months" title={canMute ? undefined : unpaid.map(l => monthTag(l, lang)).join(', ')}>
+                            {unpaid.slice(0, 3).map(l => canMute
+                              ? <button key={l} type="button" className="chip danger sp-mute-chip" data-testid={'mute-chip-' + l}
+                                  title={t('mute_chip_title').replace('{month}', monthTag(l, lang))}
+                                  onClick={() => { const [y, m] = l.split('-').map(Number); setMuting({ student: s, year: y, month: m }); }}>
+                                  {monthTag(l, lang)}<I.Pause size={10}/>
+                                </button>
+                              : <span key={l} className="chip danger">{monthTag(l, lang)}</span>)}
                             {unpaid.length > 3 && <span className="chip">+{unpaid.length - 3}</span>}
                           </div>
+                        )}
+                        {canMute && unpaid.length > 0 && (
+                          <button type="button" className="btn ghost xs sp-mute-btn" data-testid="row-mute"
+                            onClick={() => { const [y, m] = String(unpaid[0]).split('-').map(Number); setMuting({ student: s, year: y, month: m }); }}>
+                            <I.Pause size={12}/> {t('mute_row_btn')}
+                          </button>
                         )}
                       </td>
                       <td className="money" style={{ textAlign: 'right', color: 'var(--success)' }}>{fmt.format(Math.round(num(s.paid_total)))}</td>
@@ -215,6 +235,12 @@ export function StudentPaymentsTab({ period, groups = [], initialStatus = 'all' 
         )}
         <Pager page={page} totalPages={num(pg.total_pages) || 1} total={num(pg.total)} pageSize={PAGE_SIZE} onPage={setPage}/>
       </div>
+      )}
+      {muting && (
+        <MuteMonthModal studentId={muting.student.student_id} studentName={muting.student.student_name}
+          initialYear={muting.year} initialMonth={muting.month}
+          onClose={() => setMuting(null)}
+          onDone={(msg) => { setMuting(null); notify.success(msg); setReload((k) => k + 1); }} />
       )}
     </div>
   );

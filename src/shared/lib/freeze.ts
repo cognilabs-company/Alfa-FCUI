@@ -26,6 +26,20 @@ export function useFreezeSupportQuery() {
   return useQuery({ queryKey: ['freeze-support'], queryFn: freezeSupported, staleTime: Infinity, retry: false });
 }
 
+export const WAIVED_PATH = '/reports/waived-months';
+async function waivedSupported() {
+  try {
+    const { data } = await http.get('/openapi.json');
+    return Boolean(data?.paths?.[WAIVED_PATH]);
+  } catch {
+    return false;
+  }
+}
+/** true once the backend lists GET /reports/waived-months (closed / part-frozen months report) */
+export function useWaivedSupport() {
+  return Boolean(useQuery({ queryKey: ['waived-support'], queryFn: waivedSupported, staleTime: Infinity, retry: false }).data);
+}
+
 export const todayISO = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

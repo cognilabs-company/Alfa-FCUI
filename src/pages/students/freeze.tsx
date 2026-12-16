@@ -134,11 +134,12 @@ function EndFreezeModal({ studentId, freeze, onClose, onDone }) {
 }
 
 /** Mute (zaglushit) a whole calendar month — one-click, with the paid-month guard. */
-function MuteMonthModal({ studentId, studentName, onClose, onDone, onToast }) {
+export function MuteMonthModal({ studentId, studentName, initialYear = null, initialMonth = null, onClose, onDone, onToast }) {
   const { t } = useT();
   const now = new Date();
-  const [year, setYear] = React.useState(now.getFullYear());
-  const [month, setMonth] = React.useState(now.getMonth() + 1);
+  const [year, setYear] = React.useState(initialYear || now.getFullYear());
+  const [month, setMonth] = React.useState(initialMonth || now.getMonth() + 1);
+  const years = [...new Set([now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1, Number(year)])].sort();
   const [reason, setReason] = React.useState('');
   const [saving, setSaving] = React.useState(false);
   const [err, setErr] = React.useState('');
@@ -146,16 +147,16 @@ function MuteMonthModal({ studentId, studentName, onClose, onDone, onToast }) {
     setErr(''); setSaving(true);
     try {
       await apiMuteStudentMonth(studentId, Number(year), Number(month), reason.trim() || null);
-      onDone?.(t('mute_saved') || "Oy muted qilindi");
+      onDone?.(t('mute_saved') || 'Oy yopildi');
     } catch (e) { setErr(e.message); } finally { setSaving(false); }
   }
   return (
     <Modal icon={I.Snowflake} tone="info" size="sm" onClose={() => { if (!saving) onClose(); }}
-      title={t('mute_modal_title') || "Oyni mute qilish"} subtitle={studentName}
+      title={t('mute_modal_title') || 'Oyni yopish (zaglushit)'} subtitle={studentName}
       footer={<>
         <button className="btn ghost" onClick={onClose} disabled={saving}>{t('cancel')}</button>
         <button className="btn primary" onClick={save} disabled={saving} data-testid="mute-save">
-          <I.Snowflake size={15}/> {saving ? t('loading') : (t('mute_save') || 'Mute qilish')}
+          <I.Snowflake size={15}/> {saving ? t('loading') : (t('mute_save') || 'Oyni yopish')}
         </button>
       </>}>
       <p className="muted" style={{ margin: '0 0 14px', fontSize: 13 }}>
@@ -165,7 +166,7 @@ function MuteMonthModal({ studentId, studentName, onClose, onDone, onToast }) {
         <div className="field">
           <label>{t('mute_year') || 'Yil'}</label>
           <SearchableSelect value={String(year)} onChange={(v) => setYear(Number(v))}
-            options={[now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1].map((y) => ({ value: String(y), label: String(y) }))} />
+            options={years.map((y) => ({ value: String(y), label: String(y) }))} />
         </div>
         <div className="field">
           <label>{t('mute_month') || 'Oy'}</label>
@@ -216,7 +217,7 @@ export function FreezePanel({ studentId, canEdit, reloadKey, onChanged, onToast 
         <I.Snowflake size={16}/> {t('freeze_section')}
         {canEdit && (
           <button className="btn ghost xs" style={{ marginLeft: 'auto' }} onClick={() => setShowMute(true)} data-testid="mute-open">
-            <I.Pause size={13}/> {t('mute_add_btn') || 'Oyni mute qilish'}
+            <I.Pause size={13}/> {t('mute_add_btn') || 'Oyni yopish (zaglushit)'}
           </button>
         )}
       </div>
@@ -231,7 +232,7 @@ export function FreezePanel({ studentId, canEdit, reloadKey, onChanged, onToast 
               <div className="grow">
                 <div className="title" style={{ fontSize: 13.5 }}>
                   {mm
-                    ? <>{monthLabel(mm.month - 1)} {mm.year} <span className="chip" style={{ marginLeft: 6 }}>{t('mute_chip') || 'Muted oy'}</span></>
+                    ? <>{monthLabel(mm.month - 1)} {mm.year} <span className="chip" style={{ marginLeft: 6 }}>{t('mute_chip') || 'Yopilgan oy'}</span></>
                     : <>{fmtDate(f.start_date)} — {f.end_date ? fmtDate(f.end_date) : t('freeze_until_return')}
                         {days ? <span className="muted" style={{ fontWeight: 600 }}> · {t('freeze_days').replace('{n}', String(days))}</span> : null}</>}
                 </div>

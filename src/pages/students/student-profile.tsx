@@ -8,13 +8,13 @@ import {
   apiDeleteStudent, apiDeleteStudentsBulk, apiHardDeleteStudent,
   apiUploadStudentPhoto, apiUploadStudentPassport, apiUploadStudentExtraFile,
   apiContractPdfUrl, apiGetContractPdf, apiDownloadStudentFile,
-  apiChangeStudentGroup, apiCreatePreContractTrainingPayment,
+  apiChangeStudentGroup, apiCreatePreContractTrainingPayment, apiGetWaivedMonths,
 } from '@/shared/api';
 import { SearchableGroupSelect, SearchableSelect } from '@/shared/ui/controls';
 import { Modal, DetailGrid } from '@/shared/ui/modal';
 import { useT } from '@/shared/i18n/lang';
 import { FreezeModal, FreezePanel, FreezeBadge } from './freeze';
-import { useFreezeSupport } from '@/shared/lib/freeze';
+import { useFreezeSupport, useWaivedSupport } from '@/shared/lib/freeze';
 import { Badge, studentStatusBadge, contractStatusBadge, txStatusBadge, txTone, contractTone } from '@/shared/ui/status';
 import { confirmDialog, notify } from '@/shared/ui/dialogs';
 import { avatarColor } from '@/shared/lib/avatar';
@@ -57,6 +57,18 @@ export function StudentProfile({ studentId, onBack, canSeeFinance = true, canEdi
   const freezeOn = useFreezeSupport();
   const [showFreeze, setShowFreeze] = React.useState(false);
   const [reloadKey, setReloadKey] = React.useState(0);
+  // closed (zaglushit) and part-frozen months, shown among the payments; needs finance:transactions:view (403 → none)
+  const waivedOn = useWaivedSupport();
+  const [waived, setWaived] = React.useState([]);
+  React.useEffect(() => {
+    if (!canSeeFinance || !waivedOn || !studentId) { setWaived([]); return; }
+    let alive = true;
+    const y = new Date().getFullYear(); // 36 months: last year … next year
+    apiGetWaivedMonths({ student_id: studentId, date_from: `${y - 1}-01-01`, date_to: `${y + 1}-12-31` })
+      .then((r) => { if (alive) setWaived(r?.data?.items || []); })
+      .catch(() => { if (alive) setWaived([]); });
+    return () => { alive = false; };
+  }, [studentId, canSeeFinance, waivedOn, reloadKey]);
   const toast = (msg, kind) => (kind === 'error' ? notify.error(msg) : notify.success(msg));
 
   React.useEffect(() => {
@@ -327,15 +339,39 @@ export function StudentProfile({ studentId, onBack, canSeeFinance = true, canEdi
                 <I.Plus size={14}/> {t('pct_add_btn')}
               </button>
             </div>
-            {transactions.length === 0 && <div className="empty">{t('profile_no_payments')}</div>}
-            {transactions.length > 0 && (
+            {transactions.length === 0 && waived.length === 0 && <div className="empty">{t('profile_no_payments')}</div>}
+            {(transactions.length > 0 || waived.length > 0) && (
               <div className="table-wrap">
               <table className="table">
                 <thead>
                   <tr><th>{t('profile_tx_date_time')}</th><th>{t('profile_tx_source')}</th><th>{t('tx_months_col')}</th><th style={{ textAlign: 'right' }}>{t('profile_tx_amount')}</th><th>{t('profile_tx_status')}</th></tr>
                 </thead>
                 <tbody>
-                  {transactions.slice(0, 10).map(tx => (
+                  {[
+                    ...transactions.slice(0, 10).map((tx) => ({ tx, at: String(tx.paid_at || '') })),
+                    ...waived.map((w) => ({ w, at: String(w.created_at || `${w.year}-${String(w.month).padStart(2, '0')}-01`) })),
+                  ].sort((a, b) => b.at.localeCompare(a.at)).map(({ tx, w }) => w ? (
+                    <tr key={`w-${w.year}-${w.month}-${w.kind}`} className="waived-row" data-sl={w.kind === 'muted' ? 'neutral' : 'info'} data-testid="waived-row">
+                      <td style={{ fontVariantNumeric: 'tabular-nums', fontSize: 12.5, color: 'var(--muted)' }}>{w.created_at ? fmtDateTime(w.created_at) : '—'}</td>
+                      <td>
+                        <span className="chip">{w.kind === 'muted' ? t('waived_row_muted') : t('waived_days_frozen').replace('{n}', String(w.frozen_days ?? 0))}</span>
+                        <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 4 }}>
+                          {w.reason || '—'}{w.created_by_name ? ' · ' + t('freeze_by').replace('{name}', w.created_by_name) : ''}
+                        </div>
+                      </td>
+                      <td style={{ color: 'var(--muted)', fontSize: 12.5 }}>{monthLabel(Number(w.month) - 1)} {w.year}</td>
+                      <td className="money" style={{ textAlign: 'right', color: 'var(--muted)' }}>
+                        {w.kind === 'muted'
+                          ? <>0 {t('currency')}</>
+                          : <>{fmt.format(Math.round(Number(w.billed_fee) || 0))} / {fmt.format(Math.round(Number(w.full_fee) || 0))} {t('currency')}</>}
+                      </td>
+                      <td>
+                        <Badge tone={w.kind === 'muted' ? 'neutral' : 'info'} icon={w.kind === 'muted' ? I.Pause : I.Snowflake}>
+                          {w.kind === 'muted' ? t('mute_chip') : t('waived_kind_partial')}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ) : (
                     <tr key={tx.id} data-sl={txTone(tx.status)}>
                       <td style={{ fontVariantNumeric: 'tabular-nums', fontSize: 12.5 }}>{fmtDateTime(tx.paid_at)}</td>
                       <td>

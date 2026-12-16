@@ -75,6 +75,9 @@ const RULES = [
 
   // Performance table
   [/^This match involves another coach's group; you can only view it$/i, 'Bu o‘yinda boshqa trenerning guruhi bor — uni faqat ko‘rishingiz mumkin', 'В этом матче участвует группа другого тренера — его можно только просматривать'],
+  [/^This month is already paid; it cannot be muted$/i, "Bu oy to'langan — uni yopib bo'lmaydi", 'Этот месяц оплачен — закрыть нельзя'],
+  [/^Range is limited to 36 months$/i, "Davr 36 oydan oshmasligi kerak", 'Период не может быть больше 36 месяцев'],
+  [/^date_from must be on or before date_to$/i, "Boshlanish sanasi tugash sanasidan keyin bo'lmasligi kerak", 'Дата начала не может быть позже даты окончания'],
   [/^Performance table not found for this season$/i, 'Bu mavsum uchun o‘yinlar ma’lumoti topilmadi', 'Данные матчей за этот сезон не найдены'],
   [/^Column not found for this group$/i, 'Bu guruh uchun ustun topilmadi', 'Колонка для этой группы не найдена'],
   [/^Duplicate student_id in (?:column values|rows payload)$/i, "Takroriy o'quvchi ID yuborildi", 'Отправлен дублирующийся ID ученика'],

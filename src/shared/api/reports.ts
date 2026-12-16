@@ -105,6 +105,13 @@ export async function apiGetProfitTrend(params = {}) {
   return apiFetch(withQuery('/reports/profit-trend', params));
 }
 
+/* Months a student was not billed for: a whole muted (zaglushit) month or a part-month freeze.
+ * GET /reports/waived-months?date_from&date_to (≤ 36 months)&group_id&student_id&kind=muted|partial
+ * → { summary: {students, muted_months, partial_months, waived_total}, items: [...] } */
+export async function apiGetWaivedMonths(params = {}) {
+  return apiFetch(withQuery('/reports/waived-months', params));
+}
+
 export async function apiGetStudentPayments(params = {}) {
   return apiFetch(withQuery('/reports/student-payments', params));
 }

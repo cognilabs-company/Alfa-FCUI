@@ -4432,6 +4432,13 @@ button.choice { font-family: inherit; min-height: 38px; padding: 0 6px; }
 .name-link:hover { color: var(--accent-ink); text-decoration-color: currentColor; }
 .name-link:focus-visible { outline: none; box-shadow: var(--ring); }
 .sp-months .chip { font-size: 11px; }
+/* "Oyni yopish" (zaglushit) from a debtor row: each unpaid month chip opens the close-month modal */
+.sp-months .sp-mute-chip { display: inline-flex; align-items: center; gap: 3px; border: 0; cursor: pointer; font: inherit; font-size: 11px; }
+.sp-months .sp-mute-chip svg { opacity: .55; }
+.sp-months .sp-mute-chip:hover, .sp-months .sp-mute-chip:focus-visible { filter: brightness(.95); outline: 2px solid color-mix(in srgb, var(--danger) 35%, transparent); outline-offset: 1px; }
+.sp-months .sp-mute-chip:hover svg { opacity: 1; }
+.sp-mute-btn { margin-top: 6px; color: var(--text-2); }
+.waived-row td { background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
 .sp-group-counts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .att-students.sp-group-students { grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); }
 .att-student.sp-group-student { background: var(--surface); flex-wrap: wrap; }
