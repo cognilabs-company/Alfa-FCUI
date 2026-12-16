@@ -20,10 +20,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { hasData, inPeriod, inGroup, apiHasDuration, matchTypeOk, typedSummary, periodBounds } from './lib';
 import { Count, Segmented, LiveDot, Crest } from './ui';
 import { tr, useNtLang } from './i18n';
-import { FilterBar } from './filters';
+import { FilterBar, periodLabel } from './filters';
 import { JadvalView } from './jadval';
 import { MatchDetail } from './detail';
 import { PlayersView } from './players';
+import { CompareView } from './compare';
+import { StudentCards } from './cards';
 import { StatsView } from './stats';
 import { MatchForm, openFormAfterReload } from './form';
 
@@ -192,6 +194,8 @@ export function PerformanceTable({ canManageAll = true }) {
           { value: 'jadval', label: tr('Ro‘yxat') },
           { value: 'guruhlar', label: tr('O‘yinchilar') },
           { value: 'stats', label: tr('Statistika') },
+          // comparison reads the playing-time report, so it needs that endpoint
+          ...(minutesApi ? [{ value: 'compare', label: tr('Taqqoslash') }] : []),
         ]} />
       </div>
 
@@ -206,6 +210,10 @@ export function PerformanceTable({ canManageAll = true }) {
             loading={allQuery.isLoading} error={allQuery.isError} onOpen={setOpenId} onAdd={() => setForm({ mode: 'add' })} />
         )}
         {tab === 'guruhlar' && <PlayersView matches={numMatches} groups={groups} gid={gid} matchType={matchType} sortBy={sortBy} setSortBy={setSortBy} minutesApi={minutesApi} minutesParams={minutesParams} />}
+        {tab === 'compare' && minutesApi && <CompareView params={minutesParams} gid={gid} matchType={matchType} />}
+        {/* a picked group → a card per student first; all groups keep the summary view */}
+        {tab === 'stats' && gid && minutesApi && <StudentCards key={gid} params={minutesParams} groupName={(groups.find((g) => g.id === gid) || {}).name}
+          context={[periodLabel(period), matchType === 'int' ? tr('Ichki guruh') : matchType === 'all' ? tr('Hammasi') : tr('Tashqi raqib')].join(' · ')} />}
         {tab === 'stats' && <StatsView matches={numMatches} gid={gid} matchType={matchType} groups={gid ? groups.filter((g) => g.id === gid) : groups} minutesApi={minutesApi} minutesParams={minutesParams} />}
       </div>
     </div>

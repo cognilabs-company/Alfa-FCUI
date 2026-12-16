@@ -142,32 +142,39 @@ export function PlayerMinutesModal({ player, params, onClose }) {
       </div>
       {!fresh ? <div className="nt-muted" style={{ padding: '14px 2px' }}>{q.isError ? (q.error?.message || tr('Yuklab bo‘lmadi')) : tr('Yuklanmoqda…')}</div>
         : rows.length === 0 ? <div className="nt-muted" style={{ padding: '14px 2px' }}>{tr('Bu davrda o‘yin yo‘q')}</div>
-        : <ol className="pm-list">
-            {rows.map((m) => {
-              const st = STATUS[m.status] || { cls: '', label: () => m.status };
-              const benchOnly = m.status === 'sub' && !m.played;
-              const range = !m.played || m.tracking_mode === 'simple' ? null
-                : `${m.in_minute ?? 0}’–${m.out_minute ?? m.match_minutes ?? ''}’`;
-              return (
-                <li key={m.match_id} className={'pm-m ' + st.cls + (m.played ? '' : ' idle')} data-testid="pm-row">
-                  <span className="d nt-tab">{fmtLong(m.match_date)}</span>
-                  <span className="o"><Crest name={m.opponent_name} ours={m.is_internal} size="xs" /><b title={m.opponent_name}>{m.opponent_name || '—'}</b></span>
-                  <span className="tags">
-                    {m.is_internal && <span className="nt-chip int">{tr('Ichki')}</span>}
-                    <span className={'nt-chip ' + (m.tracking_mode === 'simple' ? 'simple' : 'full')}>{m.tracking_mode === 'simple' ? tr('Oddiy') : tr('To‘liq')}</span>
-                    <span className={'pm-st ' + st.cls}>{benchOnly ? tr('Zaxira — kirmadi') : st.label()}</span>
-                  </span>
-                  <span className="r nt-tab">{range || ''}</span>
-                  <span className="mn nt-tab">{m.minutes == null ? '—' : <Minutes v={m.minutes} estimated={m.estimated && m.minutes > 0} />}{m.minutes != null && <small>{tr('daq')}</small>}</span>
-                  <span className="ga nt-tab">
-                    {m.goals > 0 && <b className="g" title={tr('{n} gol', { n: m.goals })}><BallGlyph size={12} />{m.goals > 1 ? m.goals : ''}</b>}
-                    {m.assists > 0 && <b className="a" title={tr('Assist') + ': ' + m.assists}><AssistGlyph size={12} />{m.assists > 1 ? m.assists : ''}</b>}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>}
+        : <MatchMinutesList rows={rows} />}
     </Modal>
+  );
+}
+
+/** match-by-match rows of one student (date, opponent, mode, status, in–out, minutes, goals/assists) */
+export function MatchMinutesList({ rows }) {
+  return (
+    <ol className="pm-list">
+      {rows.map((m) => {
+        const st = STATUS[m.status] || { cls: '', label: () => m.status };
+        const benchOnly = m.status === 'sub' && !m.played;
+        const range = !m.played || m.tracking_mode === 'simple' ? null
+          : `${m.in_minute ?? 0}’–${m.out_minute ?? m.match_minutes ?? ''}’`;
+        return (
+          <li key={m.match_id} className={'pm-m ' + st.cls + (m.played ? '' : ' idle')} data-testid="pm-row">
+            <span className="d nt-tab">{fmtLong(m.match_date)}</span>
+            <span className="o"><Crest name={m.opponent_name} ours={m.is_internal} size="xs" /><b title={m.opponent_name}>{m.opponent_name || '—'}</b></span>
+            <span className="tags">
+              {m.is_internal && <span className="nt-chip int">{tr('Ichki')}</span>}
+              <span className={'nt-chip ' + (m.tracking_mode === 'simple' ? 'simple' : 'full')}>{m.tracking_mode === 'simple' ? tr('Oddiy') : tr('To‘liq')}</span>
+              <span className={'pm-st ' + st.cls}>{benchOnly ? tr('Zaxira — kirmadi') : st.label()}</span>
+            </span>
+            <span className="r nt-tab">{range || ''}</span>
+            <span className="mn nt-tab">{m.minutes == null ? '—' : <Minutes v={m.minutes} estimated={m.estimated && m.minutes > 0} />}{m.minutes != null && <small>{tr('daq')}</small>}</span>
+            <span className="ga nt-tab">
+              {m.goals > 0 && <b className="g" title={tr('{n} gol', { n: m.goals })}><BallGlyph size={12} />{m.goals > 1 ? m.goals : ''}</b>}
+              {m.assists > 0 && <b className="a" title={tr('Assist') + ': ' + m.assists}><AssistGlyph size={12} />{m.assists > 1 ? m.assists : ''}</b>}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
