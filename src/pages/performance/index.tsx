@@ -24,6 +24,7 @@ import { FilterBar } from './filters';
 import { JadvalView } from './jadval';
 import { MatchDetail } from './detail';
 import { PlayersView } from './players';
+import { CompareView } from './compare';
 import { StatsView } from './stats';
 import { MatchForm, openFormAfterReload } from './form';
 
@@ -192,6 +193,8 @@ export function PerformanceTable({ canManageAll = true }) {
           { value: 'jadval', label: tr('Ro‘yxat') },
           { value: 'guruhlar', label: tr('O‘yinchilar') },
           { value: 'stats', label: tr('Statistika') },
+          // comparison reads the playing-time report, so it needs that endpoint
+          ...(minutesApi ? [{ value: 'compare', label: tr('Taqqoslash') }] : []),
         ]} />
       </div>
 
@@ -206,6 +209,7 @@ export function PerformanceTable({ canManageAll = true }) {
             loading={allQuery.isLoading} error={allQuery.isError} onOpen={setOpenId} onAdd={() => setForm({ mode: 'add' })} />
         )}
         {tab === 'guruhlar' && <PlayersView matches={numMatches} groups={groups} gid={gid} matchType={matchType} sortBy={sortBy} setSortBy={setSortBy} minutesApi={minutesApi} minutesParams={minutesParams} />}
+        {tab === 'compare' && minutesApi && <CompareView params={minutesParams} gid={gid} matchType={matchType} />}
         {tab === 'stats' && <StatsView matches={numMatches} gid={gid} matchType={matchType} groups={gid ? groups.filter((g) => g.id === gid) : groups} minutesApi={minutesApi} minutesParams={minutesParams} />}
       </div>
     </div>
