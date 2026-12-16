@@ -139,6 +139,10 @@ const RULES = [
   [/^Substitution (\d+): (?:the )?player (\d+) is already on the pitch.*$/i, "$1-almashtirish: o'yinchi (ID $2) allaqachon maydonda", 'Замена $1: игрок (ID $2) уже на поле'],
   [/^Substitution (\d+): (?:the )?player (\d+) cannot come back on.*$/i, "$1-almashtirish: o'yinchi (ID $2) qayta kira olmaydi", 'Замена $1: игрок (ID $2) не может вернуться'],
   [/^Substitution (\d+): (?:the )?minute must be between 0 and 300.*$/i, "$1-almashtirish: daqiqa 0 dan 300 gacha bo'lishi kerak", 'Замена $1: минута должна быть от 0 до 300'],
+  // "Oddiy o'yin" (tracking_mode = simple)
+  [/^Simple match has no substitutions.*$/i, "Oddiy o'yinda almashtirish bo'lmaydi — almashtirishlarni o'chiring yoki “To'liq” rejimga o'ting", 'В простом матче нет замен — удалите замены или включите полный режим'],
+  [/^Simple match: player (\d+) cannot be a bench player.*$/i, "Oddiy o'yin: o'yinchi (ID $1) zaxirada bo'la olmaydi — Asosiy yoki Kelmadi deb belgilang", 'Простой матч: игрок (ID $1) не может быть в запасе — отметьте «Основной» или «Не пришёл»'],
+  [/^Invalid tracking_mode '([^']*)'.*$/i, "Noto'g'ri kiritish usuli: “$1” (to'liq yoki oddiy bo'lishi kerak)", 'Неверный способ ввода: «$1» (допустимо: полный или простой)'],
   [/^Substitution (\d+): (.+)$/i, '$1-almashtirish: $2', 'Замена $1: $2'],
   // external match: all our players from the one group; internal: exactly the two groups
   [/^(?:the )?player (\d+) is not in this match['’]?s groups?.*$/i, "O'yinchi (ID $1) bu o'yin guruhiga tegishli emas", 'Игрок (ID $1) не из группы этого матча'],

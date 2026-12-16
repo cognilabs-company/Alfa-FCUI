@@ -13,7 +13,7 @@ import React from 'react';
 import './performance.css';
 import { Icon } from '@/shared/ui/icons';
 import { apiDeletePerformanceMatch } from '@/shared/api';
-import { useCoachGroupsQuery, useAllGroupsQuery, useAllMatchesQuery, useOwnGoalSupportQuery } from '@/features/performance-table/model/use-performance-table';
+import { useCoachGroupsQuery, useAllGroupsQuery, useAllMatchesQuery, useOwnGoalSupportQuery, useTrackingModeSupportQuery } from '@/features/performance-table/model/use-performance-table';
 import { SearchableSelect } from '@/shared/ui/controls';
 import { notify, confirmDialog } from '@/shared/ui/dialogs';
 import { useQueryClient } from '@tanstack/react-query';
@@ -57,6 +57,9 @@ export function PerformanceTable() {
   // own goals need backend support (goal `kind`); until then the UI offers plain goals only
   const ownGoalQuery = useOwnGoalSupportQuery();
   const ownGoals = Boolean(ownGoalQuery.data) || (allQuery.data || []).some((m) => m.goals.some((g) => 'kind' in g));
+  // "Oddiy o'yin" (no substitutions) needs `tracking_mode` in the API; until then every match is full
+  const trackingQuery = useTrackingModeSupportQuery();
+  const simpleMode = Boolean(trackingQuery.data) || (allQuery.data || []).some((m) => 'tracking_mode' in m);
   const allMatches = React.useMemo(() => (allQuery.data || []).filter(hasData), [allQuery.data]);
   // no date / group params in the API → filter the fetched season on the client
   const filtered = React.useMemo(() => allMatches.filter((m) => inPeriod(m, period) && inGroup(m, gid) && matchTypeOk(m, matchType)),
@@ -112,6 +115,7 @@ export function PerformanceTable() {
       <MatchForm groups={groups} oppGroups={allGroups} seasonYear={seasonYear} initial={form.mode === 'edit' ? form.match : null}
         defaultGroupId={gid || (groups.length === 1 ? groups[0].id : null)}
         ownGoals={ownGoals}
+        simpleMode={simpleMode}
         legacyDuration={(allQuery.data || []).length > 0 && !(allQuery.data || []).some(apiHasDuration)}
         onCancel={() => setForm(null)}
         onDone={() => { setForm(null); refetchAll(); }} />

@@ -36,6 +36,7 @@ export function MatchDetail({ m, groups, ownGoals = false, onBack, onEdit, onDel
         <div className="nt-score-meta">
           <StatusChip m={m} />
           {m.is_internal && <span className="nt-chip int">{tr('Ichki o‘yin')}</span>}
+          {m.tracking_mode === 'simple' && <span className="nt-chip simple" title={tr('Zamenasiz: faqat kelmaganlar va gollar kiritilgan')}><BallGlyph size={12} /> {tr('Oddiy o‘yin')}</span>}
           {m.tour_label && <span className="t">{m.tour_label}</span>}
           {m.match_date && <span className="t">{fmtLong(m.match_date)}</span>}
         </div>
@@ -132,7 +133,7 @@ function Timeline({ m, events }) {
         <div className="nt-ch"><span className="nt-ch-ic blue" aria-hidden="true"><I.Timer size={18} weight="duotone" /></span>
         <div className="t"><span className="nt-kicker">{tr('Xronologiya')}</span><h3 className="nt-tab" data-testid="tl-span">{tr('0–{n}’ daqiqa', { n: span })}</h3>
           <span className={'nt-tl-dur nt-tab' + (known ? '' : ' def')} data-testid="tl-duration"><I.Timer size={13} /> {known ? tr('O‘yin davomiyligi: {n} daqiqa', { n: duration }) : tr('Davomiylik kiritilmagan — 90 daqiqa deb olindi')}</span></div></div>
-        <div className="nt-legend"><span><BallGlyph size={13} /> {tr('gol')}</span><span><SubGlyph size={13} /> {tr('almashtirish')}</span></div>
+        <div className="nt-legend"><span><BallGlyph size={13} /> {tr('gol')}</span>{m.tracking_mode !== 'simple' && <span><SubGlyph size={13} /> {tr('almashtirish')}</span>}</div>
       </header>
       <div className="nt-tl-stage">
         <div className="nt-tl-team h"><Crest name={m.home_group_name} ours size="xs" /><span>{m.home_group_name}</span></div>
@@ -190,7 +191,7 @@ function LineupCard({ m }) {
         {withData.map((t) => (
           <div className="nt-lu-team" key={t.gid}>
             <div className="nt-lu-h"><Crest name={t.name} ours size="sm" /><b title={t.name}>{t.name}</b>
-              <span className="cnt nt-tab">{tr('{n} asosiy', { n: t.L.start.length })} · {tr('{n} zaxira', { n: t.L.sub.length })}</span></div>
+              <span className="cnt nt-tab">{m.tracking_mode === 'simple' ? tr('{n} o‘ynadi', { n: t.L.start.length }) : <>{tr('{n} asosiy', { n: t.L.start.length })} · {tr('{n} zaxira', { n: t.L.sub.length })}</>}</span></div>
             <div className="nt-lu-cols">
               <div><div className="k">{tr('Asosiy tarkib')}</div><ul>{t.L.start.map((p) => <Row key={p.student_id} p={p} L={t.L} />)}</ul></div>
               {t.L.sub.length > 0 && <div><div className="k">{tr('Zaxira')}</div><ul>{t.L.sub.map((p) => <Row key={p.student_id} p={p} L={t.L} bench />)}</ul></div>}
@@ -233,7 +234,7 @@ function MatchStats({ m, homeId, awayId }) {
   const rows = [
     { k: tr('Gollar'), h: m.home_score ?? 0, a: m.away_score ?? 0 },
     { k: tr('Assistlar'), h: cnt(m.goals, homeId, (g) => g.assist_student_id), a: cnt(m.goals, awayId, (g) => g.assist_student_id) },
-    { k: tr('Almashtirishlar'), h: cnt(m.subs, homeId), a: cnt(m.subs, awayId) },
+    ...(m.tracking_mode === 'simple' ? [] : [{ k: tr('Almashtirishlar'), h: cnt(m.subs, homeId), a: cnt(m.subs, awayId) }]),
     { k: tr('Asosiy tarkib'), h: cnt(m.participations, homeId, (p) => p.status === 'start'), a: cnt(m.participations, awayId, (p) => p.status === 'start') },
   ];
   return (
@@ -454,7 +455,7 @@ function LiveDesk({ m, onChanged, ownGoals = false }) {
           {(isH || m.is_internal)
             ? <>
                 <button className={'nt-desk-btn' + (on && pick.kind === 'goal' ? ' act' : '')} onClick={() => setPick({ kind: 'goal', side })}><BallGlyph size={15} /> {tr('Gol')}</button>
-                <button className={'nt-desk-btn' + (on && pick.kind === 'sub' ? ' act' : '')} onClick={() => setPick({ kind: 'sub', side })}><SubGlyph size={15} /> {tr('Almashtirish')}</button>
+                {m.tracking_mode !== 'simple' && <button className={'nt-desk-btn' + (on && pick.kind === 'sub' ? ' act' : '')} onClick={() => setPick({ kind: 'sub', side })}><SubGlyph size={15} /> {tr('Almashtirish')}</button>}
               </>
             : <>
                 <button className="nt-desk-btn" onClick={() => live.bumpScore('a', 1)}><BallGlyph size={15} /> {tr('Raqib goli')}</button>

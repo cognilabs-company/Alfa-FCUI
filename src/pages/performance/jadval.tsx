@@ -189,7 +189,7 @@ function Fixture({ m, gid, onOpen, i, flash }) {
       </div>
       <div className="cp">
         <span className="tour">{m.tour_label || (m.is_internal ? tr('Ichki o‘yin') : tr('O‘rtoqlik o‘yini'))}</span>
-        <span className="tp">{m.is_internal ? tr('Guruhlararo') : tr('Tashqi raqib')}</span>
+        <span className="tp">{m.is_internal ? tr('Guruhlararo') : tr('Tashqi raqib')}{m.tracking_mode === 'simple' ? ' · ' + tr('Oddiy o‘yin') : ''}</span>
       </div>
       <div className="mt">
         <div className={'tm h' + (hWin ? ' win' : aWin ? ' lose' : '')}>
