@@ -4438,6 +4438,8 @@ button.choice { font-family: inherit; min-height: 38px; padding: 0 6px; }
 .sp-months .sp-mute-chip:hover, .sp-months .sp-mute-chip:focus-visible { filter: brightness(.95); outline: 2px solid color-mix(in srgb, var(--danger) 35%, transparent); outline-offset: 1px; }
 .sp-months .sp-mute-chip:hover svg { opacity: 1; }
 .sp-mute-btn { margin-top: 6px; color: var(--text-2); }
+.sp-months .sp-muted-chip { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); background: var(--surface-2); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 45%, transparent); cursor: default; }
+.sp-months .sp-muted-chip svg { opacity: .7; }
 .waived-row td { background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
 .sp-group-counts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .att-students.sp-group-students { grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); }

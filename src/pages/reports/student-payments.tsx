@@ -3,6 +3,7 @@ import React from 'react';
 import { Icon } from '@/shared/ui/icons';
 import { useT } from '@/shared/i18n/lang';
 import { Stat } from '@/shared/ui/stat';
+import { Badge } from '@/shared/ui/status';
 import { Pager } from '@/shared/ui/pager';
 import { SearchableGroupSelect } from '@/shared/ui/controls';
 import { apiGetStudentPayments } from '@/shared/api';
@@ -118,7 +119,8 @@ export function StudentPaymentsTab({ period, groups = [], initialStatus = 'all',
 
       <div className="grid-4" style={{ marginBottom: 14 }}>
         <Stat feature label={t('sp_students')} icon={I.Users} value={data ? num(sum.students_total) : '—'}
-          sub={data ? `${num(sum.fully_paid_count)} ${t('sp_tab_paid').toLowerCase()} · ${num(sum.partial_count)} ${t('exp_status_partial').toLowerCase()} · ${num(sum.unpaid_count)} ${t('exp_status_unpaid').toLowerCase()}` : null}/>
+          sub={data ? `${num(sum.fully_paid_count)} ${t('sp_tab_paid').toLowerCase()} · ${num(sum.partial_count)} ${t('exp_status_partial').toLowerCase()} · ${num(sum.unpaid_count)} ${t('exp_status_unpaid').toLowerCase()}`
+            + (num(sum.muted_count) > 0 ? ` · ${num(sum.muted_count)} ${t('sp_status_muted').toLowerCase()}` : '') : null}/>
         <Stat label={t('sp_expected_total')} icon={I.Receipt} value={data ? num(sum.expected_total) : '—'} format={fmtMoneyRoll} unit={data ? t('currency') : undefined}
           sub={data ? `${money(sum.expected_total)} · ${spanLabel}` : null}/>
         <Stat label={t('exp_totals_paid')} tone="success" icon={I.HandCoins} value={data ? num(sum.paid_total) : '—'} format={fmtMoneyRoll} unit={data ? t('currency') : undefined}
@@ -181,6 +183,8 @@ export function StudentPaymentsTab({ period, groups = [], initialStatus = 'all',
                   const total = num(s.months_total);
                   const paidPct = total > 0 ? Math.round((num(s.months_paid) / total) * 100) : 0;
                   const unpaid = s.unpaid_month_labels || [];
+                  // closed (zaglushit) months — not owed; older backends don't send the field
+                  const muted = Array.isArray(s.muted_month_labels) ? s.muted_month_labels : [];
                   return (
                     <tr key={s.student_id} className="static" data-sl={STATUS_TONE[s.status || 'unpaid'] || 'neutral'}>
                       <td>
@@ -216,6 +220,16 @@ export function StudentPaymentsTab({ period, groups = [], initialStatus = 'all',
                             {unpaid.length > 3 && <span className="chip">+{unpaid.length - 3}</span>}
                           </div>
                         )}
+                        {muted.length > 0 && (
+                          <div className="sp-months" data-testid="muted-months">
+                            {muted.slice(0, 3).map(l => (
+                              <span key={l} className="chip sp-muted-chip" title={t('mute_chip_title_done')} data-testid={'muted-chip-' + l}>
+                                <I.Pause size={10}/>{monthTag(l, lang)}
+                              </span>
+                            ))}
+                            {muted.length > 3 && <span className="chip sp-muted-chip" title={muted.map(l => monthTag(l, lang)).join(', ')}>+{muted.length - 3}</span>}
+                          </div>
+                        )}
                         {canMute && unpaid.length > 0 && (
                           <button type="button" className="btn ghost xs sp-mute-btn" data-testid="row-mute"
                             onClick={() => { const [y, m] = String(unpaid[0]).split('-').map(Number); setMuting({ student: s, year: y, month: m }); }}>
@@ -225,7 +239,9 @@ export function StudentPaymentsTab({ period, groups = [], initialStatus = 'all',
                       </td>
                       <td className="money" style={{ textAlign: 'right', color: 'var(--success)' }}>{fmt.format(Math.round(num(s.paid_total)))}</td>
                       <td className="money" style={{ textAlign: 'right', color: num(s.debt) > 0 ? 'var(--danger)' : 'var(--muted)' }}>{fmt.format(Math.round(num(s.debt)))}</td>
-                      <td><ExpenseStatusBadge status={s.status || 'unpaid'}/></td>
+                      <td>{s.status === 'muted'
+                        ? <Badge tone="neutral" icon={I.Pause}>{t('sp_status_muted')}</Badge>
+                        : <ExpenseStatusBadge status={s.status || 'unpaid'}/>}</td>
                     </tr>
                   );
                 })}
