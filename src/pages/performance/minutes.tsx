@@ -6,6 +6,8 @@
  * came on has NO game; "out" = absence; simple matches count as games but have no minutes.
  */
 import React from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { http } from '@/shared/api/http';
 import { Icon } from '@/shared/ui/icons';
 import { Modal } from '@/shared/ui/modal';
 import { usePlayerMinutesQuery } from '@/features/performance-table/model/use-performance-table';
@@ -24,6 +26,29 @@ const noMinutes = (p) => p.games > 0 && p.simple_games >= p.games;
 function Minutes({ v, estimated, empty = false }) {
   if (empty) return <span className="pm-na" title={tr('Oddiy o‘yinlarda daqiqa hisoblanmaydi')}>—</span>;
   return <>{estimated && <i className="pm-est" title={tr('Taxminiy: davomiyligi kiritilmagan o‘yinlar 90 daqiqa deb olingan')}>~</i>}{thin(v)}</>;
+}
+
+/**
+ * Today's active students of a group (GET /groups/{id}/students, the group card's number) as a Set of ids.
+ * The playing-time report also lists students who left the group; the lists keep only active students
+ * + anyone who actually played in the period. null = can't tell (no access / unusable answer) → show the report as is.
+ */
+export function useActiveStudentIds(groupId) {
+  return useQuery({
+    queryKey: ['sc-active', groupId],
+    queryFn: async () => {
+      const { data } = await http.get(`/groups/${groupId}/students`);
+      const l = Array.isArray(data?.data) ? data.data : null;
+      return l && l.length && l.some((s) => s && 'status' in s) ? new Set(l.filter((s) => String(s.status).toLowerCase() === 'active').map((s) => s.id)) : null;
+    },
+    enabled: Boolean(groupId), retry: false, staleTime: 60000,
+  });
+}
+/** played in the period (a mere "Kelmadi" mark from an old roster doesn't count) */
+export const playedInPeriod = (p) => p.games > 0 || p.goals > 0 || p.assists > 0;
+/** the report's players narrowed to active + played; `inactive(p)` → true for a shown student who isn't active */
+export function narrowToActive(players, ids) {
+  return ids ? players.filter((p) => ids.has(p.student_id) || playedInPeriod(p)) : players;
 }
 
 /** "{matches} o‘yindan {with_lineup} tasida tarkib bor · …" */
@@ -47,15 +72,19 @@ const COLS = () => [
 /** O‘yinchilar tab, server version: every player with games, minutes, average, absences, goals, assists */
 export function MinutesRanking({ params, gid }) {
   const q = usePlayerMinutesQuery(params);
+  const act = useActiveStudentIds(gid);
+  const ids = gid ? act.data : null;
   const [sortBy, setSortBy] = React.useState('minutes');
   const [open, setOpen] = React.useState(null); // the player row clicked
   const data = q.data;
   const list = React.useMemo(() => {
-    // one group → all its active students (zeros too: who isn't playing matters); all groups → only who took part
-    const rows = (data?.players || []).filter((p) => gid || p.games > 0 || p.goals > 0 || p.assists > 0 || p.absences > 0);
+    // one group → all its active students (zeros too: who isn't playing matters) + who left but played in the
+    // period ("nofaol"); all groups → only who took part
+    const rows = gid ? narrowToActive(data?.players || [], ids)
+      : (data?.players || []).filter((p) => p.games > 0 || p.goals > 0 || p.assists > 0 || p.absences > 0);
     return [...rows].sort((a, b) => (num(b[sortBy]) - num(a[sortBy])) || (num(b.minutes) - num(a.minutes)) || (num(b.games) - num(a.games))
       || String(a.student_name).localeCompare(String(b.student_name)));
-  }, [data, sortBy, gid]);
+  }, [data, sortBy, gid, ids]);
   const cols = COLS();
   const max = Math.max(1, ...list.map((p) => num(p[sortBy])));
 
@@ -95,7 +124,7 @@ export function MinutesRanking({ params, gid }) {
                     aria-label={tr('{name}: o‘yinlari', { name: p.student_name })}>
                     <span className="rk nt-tab">{i + 1}</span>
                     <span className="pl"><span className="mini">{initials(p.student_name)}</span>
-                      <span className="pm-id"><b title={p.student_name}>{p.student_name}</b>{!gid && <em title={p.group_name}>{p.group_name}</em>}</span></span>
+                      <span className="pm-id"><b title={p.student_name} className="pm-nm"><span className="t">{p.student_name}</span>{ids && !ids.has(p.student_id) && <span className="pm-nofaol" title={tr('Hozir guruhda faol emas — shu davrda o‘ynagan')}>{tr('nofaol')}</span>}</b>{!gid && <em title={p.group_name}>{p.group_name}</em>}</span></span>
                     <span className={'num nt-tab' + (sortBy === 'games' ? ' on' : '') + (!p.games ? ' zero' : '')}>{p.games}</span>
                     <span className={'num nt-tab' + (sortBy === 'minutes' ? ' on' : '') + (!p.minutes && !noMinutes(p) ? ' zero' : '')}><Minutes v={p.minutes} estimated={p.estimated && p.minutes > 0} empty={noMinutes(p)} /></span>
                     <span className={'num nt-tab hide-sm' + (sortBy === 'avg_minutes' ? ' on' : '') + (p.avg_minutes == null ? ' zero' : '')}>{p.avg_minutes == null ? '—' : `${Math.round(p.avg_minutes)}’`}</span>

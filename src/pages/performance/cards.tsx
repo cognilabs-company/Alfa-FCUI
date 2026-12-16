@@ -6,15 +6,13 @@
  * totals, playing time match by match (trend) and the match list.
  */
 import React from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { http } from '@/shared/api/http';
 import { Icon } from '@/shared/ui/icons';
 import { Modal } from '@/shared/ui/modal';
 import { avatarColor } from '@/shared/lib/avatar';
 import { usePlayerMinutesQuery } from '@/features/performance-table/model/use-performance-table';
 import { initials, fmtLong } from './lib';
 import { Segmented, CardHead } from './ui';
-import { CoverageNote, MatchMinutesList } from './minutes';
+import { CoverageNote, MatchMinutesList, useActiveStudentIds, narrowToActive } from './minutes';
 import { tr } from './i18n';
 
 const I = Icon;
@@ -33,22 +31,13 @@ export function StudentCards({ params, groupName, context }) {
   const q = usePlayerMinutesQuery(params);
   // the report also lists students who left the group; cards = today's active students (the group card's
   // number) + anyone who actually played in the period (a mere "Kelmadi" mark from an old roster doesn't count). No access / no answer → the report as it is.
-  const act = useQuery({
-    queryKey: ['sc-active', params.group_id],
-    queryFn: async () => {
-      const { data } = await http.get(`/groups/${params.group_id}/students`);
-      const l = Array.isArray(data?.data) ? data.data : null;
-      return l && l.length && l.some((s) => s && 'status' in s) ? new Set(l.filter((s) => String(s.status).toLowerCase() === 'active').map((s) => s.id)) : null;
-    },
-    enabled: Boolean(params.group_id), retry: false, staleTime: 60000,
-  });
+  const act = useActiveStudentIds(params.group_id);
   const [sortBy, setSortBy] = React.useState('minutes');
   const [query, setQuery] = React.useState('');
   const [open, setOpen] = React.useState(null);
   const players = React.useMemo(() => {
     const all = q.data?.players || [];
-    const ids = act.data;
-    return ids ? all.filter((p) => ids.has(p.student_id) || p.games > 0 || p.goals > 0 || p.assists > 0) : all;
+    return narrowToActive(all, act.data);
   }, [q.data, act.data]);
   const list = React.useMemo(() => {
     const s = query.trim().toLowerCase();

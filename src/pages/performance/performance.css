@@ -1316,3 +1316,8 @@ span.mini { display: inline-grid; place-items: center; width: 26px; height: 26px
   .sc-search { min-width: 0; width: 100%; }
   .sc-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* O‘yinchilar: a student who left the group but played in the period */
+.pm-id b.pm-nm { display: flex; align-items: center; min-width: 0; }
+.pm-id b.pm-nm .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-nofaol { flex: none; display: inline-block; margin-left: 8px; padding: 1px 6px; vertical-align: 2px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--muted); font: 700 10px/1.5 var(--font-sans); letter-spacing: .04em; text-transform: uppercase; }
