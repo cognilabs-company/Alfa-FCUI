@@ -28,6 +28,9 @@ async function loadAll(params) {
 function groupStudents(items, noGroup) {
   const groups = new Map();
   items.forEach(s => {
+    // every month of the span closed (zaglushit): nothing owed, not a debtor — the
+    // server already leaves these out of the list; never count one as unpaid
+    if (s.status === 'muted') return;
     const id = s.group_id ?? 'none';
     if (!groups.has(id)) groups.set(id, { id, name: s.group_name || noGroup, total: 0, debt: 0, paid: 0, partial: [], unpaid: [] });
     const g = groups.get(id);

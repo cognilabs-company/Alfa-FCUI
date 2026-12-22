@@ -156,6 +156,10 @@ export function ContractView({ contractId, onBack, onToast, onNavigateToStudent 
         const res = await apiGetStudentPayments({ group_id: groupId, page_size: 500 });
         const row = mine(res?.data?.items);
         if (row) return done(row, res?.data);
+        // every month of the span closed (zaglushit): the list leaves them out, ask for them
+        const mres = await apiGetStudentPayments({ group_id: groupId, status: 'muted', page_size: 500 });
+        const mrow = mine(mres?.data?.items);
+        if (mrow) return done(mrow, mres?.data);
       }
       // no group, or moved since: look through everyone
       for (let page = 1; page <= 20; page++) {
@@ -164,6 +168,10 @@ export function ContractView({ contractId, onBack, onToast, onNavigateToStudent 
         if (row) return done(row, res?.data);
         if (page >= (Number(res?.data?.pagination?.total_pages) || 1)) break;
       }
+      // no group, or moved since, and closed: the closed rows of everyone
+      const mres = await apiGetStudentPayments({ status: 'muted', page_size: 500 });
+      const mrow = mine(mres?.data?.items);
+      if (mrow) return done(mrow, mres?.data);
       done(null);
     } catch {
       done(null);
