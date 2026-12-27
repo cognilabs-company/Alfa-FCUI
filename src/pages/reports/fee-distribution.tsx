@@ -3,7 +3,8 @@ import React from 'react';
 import { Icon } from '@/shared/ui/icons';
 import { useT } from '@/shared/i18n/lang';
 import { Stat } from '@/shared/ui/stat';
-import { apiGetFeeDistribution, apiGetMonthlyLedger } from '@/shared/api';
+import { apiGetMonthlyLedger } from '@/shared/api';
+import { loadBilledMonth } from '@/shared/lib/month-billing';
 import { fmt, fmtMoneyRoll, monthLabel } from '@/shared/lib/format';
 import { useMoney } from '@/widgets/expenses';
 
@@ -14,7 +15,8 @@ const amount = (v) => fmt.format(Math.round(num(v)));
  * Reports → Kutilgan daromad (GET /reports/fee-distribution): where the
  * month's expected income comes from. Active students are counted by the
  * monthly fee in force that month, so every figure reads as "N students × fee",
- * overall and per group, and is checked against the Moliya figure.
+ * overall and per group, and is checked against the Moliya figure. Students
+ * whose month was closed are not billed, so they are left out and named below.
  */
 export function FeeDistributionTab({ period }) {
   const I = Icon;
@@ -33,8 +35,8 @@ export function FeeDistributionTab({ period }) {
     setLedger(null);
     setError('');
     setOpen(new Set());
-    apiGetFeeDistribution({ year, month })
-      .then(r => alive && setData(r?.data || {}))
+    loadBilledMonth(year, month)
+      .then(r => alive && setData(r))
       .catch(e => { if (alive) { setData({}); setError(e.message); } });
     // the Moliya figure for the same month, to show that both are one number
     apiGetMonthlyLedger({ year, month })
@@ -53,11 +55,10 @@ export function FeeDistributionTab({ period }) {
   if (data === null) return <div className="empty loading" style={{ padding: 40 }}>{t('loading')}</div>;
   if (error) return <div className="alert danger"><I.AlertTriangle size={16}/> <span>{error}</span></div>;
 
-  const sum = data.summary || {};
-  const byFee = data.by_fee || [];
-  const byGroup = data.by_group || [];
-  const total = num(sum.total_mrr);
-  const students = num(sum.active_students);
+  const { byFee = [], byGroup = [], closed = [] } = data;
+  const total = num(data.total);
+  const students = num(data.students);
+  const adjust = num(data.adjust);
   const sentence = (n, fee) => t('fd_n_times_fee').replace('{n}', n).replace('{fee}', amount(fee));
   const feeRange = byFee.length === 0 ? '—'
     : byFee.length === 1 ? money(byFee[0].fee)
@@ -76,7 +77,7 @@ export function FeeDistributionTab({ period }) {
           sub={`${money(total)} · ${monthName}`}/>
         <Stat label={t('fd_students')} icon={I.Users} value={students}
           sub={t('fd_students_sub').replace('{month}', monthName)}/>
-        <Stat label={t('fd_distinct')} icon={I.Coins} value={num(sum.distinct_fees)} sub={feeRange}/>
+        <Stat label={t('fd_distinct')} icon={I.Coins} value={num(data.distinctFees)} sub={feeRange}/>
       </div>
 
       <LedgerCheck ledger={ledger} total={total} money={money} t={t}/>
@@ -92,7 +93,7 @@ export function FeeDistributionTab({ period }) {
         {byFee.length === 0 ? <div className="chart-empty">{t('fd_empty')}</div> : (
           <div className="fd-fees">
             {byFee.map(f => {
-              const share = total > 0 ? num(f.subtotal) / total : 0;
+              const share = total + adjust > 0 ? num(f.subtotal) / (total + adjust) : 0;
               return (
                 <div key={f.fee} className="fd-fee sl" data-sl="accent">
                   <div className="fd-eq">
@@ -109,6 +110,14 @@ export function FeeDistributionTab({ period }) {
                 </div>
               );
             })}
+            {adjust > 0 && (
+              <div className="fd-waived" data-testid="fd-adjust"><I.Snowflake size={15}/> <span>{t('fd_part_frozen')}</span><b className="money">−{money(adjust)}</b></div>
+            )}
+            {closed.length > 0 && (
+              <div className="fd-waived" data-testid="fd-closed"><I.Pause size={15}/>
+                <span>{t('fd_closed').replace('{n}', closed.length)}: {closed.map(w => w.student_name).join(', ')}</span>
+              </div>
+            )}
             <div className="fd-total">
               <span>{t('fd_total')}: {t('fd_students_n').replace('{n}', students)}</span>
               <b className="money">{money(total)}</b>
