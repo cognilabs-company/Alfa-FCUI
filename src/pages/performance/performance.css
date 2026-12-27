@@ -1321,3 +1321,26 @@ span.mini { display: inline-grid; place-items: center; width: 26px; height: 26px
 .pm-id b.pm-nm { display: flex; align-items: center; min-width: 0; }
 .pm-id b.pm-nm .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pm-nofaol { flex: none; display: inline-block; margin-left: 8px; padding: 1px 6px; vertical-align: 2px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--muted); font: 700 10px/1.5 var(--font-sans); letter-spacing: .04em; text-transform: uppercase; }
+
+/* ---------------- Yakunlash: gollarni kim urdi (finish-goals.tsx) ---------------- */
+.nt-fing { display: grid; gap: 18px; }
+.nt-fing section { display: grid; gap: 10px; }
+.nt-fing-t { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text); }
+.nt-fing-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+.nt-fing-row.ok { border-color: color-mix(in srgb, var(--success) 45%, var(--border)); }
+.nt-fing-row.bad { border-color: var(--danger); }
+.nt-fing-row .ix { display: inline-flex; align-items: center; gap: 5px; height: 40px; margin-top: 18px; font-weight: 800; color: var(--muted); }
+.nt-fing-row .b { min-width: 0; }
+.nt-fing-row .nt-gkind { margin: 0 0 10px; }
+.nt-fing-row .fs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 92px; gap: 10px; align-items: end; }
+.nt-fing-row .f { min-width: 0; }
+.nt-fing-row .f label { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.nt-fing-row .nt-muted.f { grid-column: span 2; align-self: center; }
+.nt-fing-row .er { margin-top: 8px; font-size: 12.5px; font-weight: 600; color: var(--danger); }
+@media (max-width: 640px) {
+  .nt-fing-row { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 10px 12px; }
+  .nt-fing-row .ix { height: auto; margin: 0 0 4px; }
+  .nt-fing-row .fs { grid-template-columns: minmax(0, 1fr) 84px; }
+  .nt-fing-row .fs .f:first-child { grid-column: 1 / -1; }
+  .nt-fing-row .nt-muted.f { grid-column: 1 / -1; }
+}
