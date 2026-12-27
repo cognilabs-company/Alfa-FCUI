@@ -13,6 +13,7 @@ import {
 import { SearchableGroupSelect, SearchableSelect } from '@/shared/ui/controls';
 import { Modal, DetailGrid } from '@/shared/ui/modal';
 import { useT } from '@/shared/i18n/lang';
+import { AttendanceStrip } from './attendance-strip';
 import { FreezeModal, FreezePanel, FreezeBadge } from './freeze';
 import { useFreezeSupport, useWaivedSupport } from '@/shared/lib/freeze';
 import { Badge, studentStatusBadge, contractStatusBadge, txStatusBadge, txTone, contractTone } from '@/shared/ui/status';
@@ -256,15 +257,7 @@ export function StudentProfile({ studentId, onBack, canSeeFinance = true, canEdi
           <div style={{ padding: 20 }}>
             <div className="card-title" style={{ marginBottom: 14 }}>{t('profile_last_trainings')} {Math.min(attendances.length, 14)} {tp('profile_last_trainings_suffix', Math.min(attendances.length, 14))}</div>
             {attendances.length === 0 && <div className="empty">{t('profile_no_attendance')}</div>}
-            <div className="attendance-strip">
-              {attendances.slice(0, 14).map((a, i) => {
-                const kind = a.status === 'present' ? 'present' : a.status === 'absent' ? 'absent' : 'late';
-                const label = kind === 'present' ? '✓' : kind === 'absent' ? '✗' : 'L';
-                return (
-                  <div key={i} title={a.status} className={'att-cell ' + kind}>{label}</div>
-                );
-              })}
-            </div>
+            <AttendanceStrip attendances={attendances}/>
             <div className="legend" style={{ marginTop: 16 }}>
               <span style={{ color: 'var(--success)' }}><i style={{ background: 'var(--success)' }}/> {t('profile_present')} {presentCount}</span>
               <span style={{ color: 'var(--warning)' }}><i style={{ background: 'var(--warning)' }}/> {t('profile_late_chip')} {lateCount}</span>

@@ -328,6 +328,17 @@ GET /coach/performance/players?season_year=2026&type=external|internal|all&group
 
 ---
 
+## 5a. Moliya hisobotlari: endpointlar orasidagi farqlar (2026-12-28, prodda topilgan) — YAXSHILASH
+
+Frontend 1 va 2-bandni o'zi to'g'rilab ko'rsatadi, lekin manba backendda tuzatilgani ma'qul.
+
+1. `GET /reports/fee-distribution` yopilgan (zaglushit) oydagi o'quvchini ham sanaydi. Noyabr: 139 o'quvchi, 41,0 mln; `monthly-ledger` esa 40,7 mln. Oktyabr: 150 o'quvchi, 45,0 mln; ledger 43,8 mln. Kerak: `kind=muted` o'quvchini `by_fee` / `by_group` / `summary` dan chiqarish, sonini alohida `muted_students` maydonida berish.
+2. `GET /reports/dashboard/summary` va `GET /reports/kpis` tanlangan oydan qat'i nazar bugungi `active_students` (113) va `mrr` (33,5 mln) ni qaytaradi. `collection_rate` ham shundan noto'g'ri chiqadi (noyabr: 1,43). Kerak: o'sha oyning qiymatlari.
+3. `GET /reports/student-payments` o'tgan oylar uchun shartnomaning **bugungi** narxini ishlatadi, ledger esa o'sha oydagi narxni. Kutilgan summa farqi: oktyabr −400 000, noyabr +150 000, dekabr −150 000 so'm. Kerak: bitta umumiy narx funksiyasi.
+4. Dekabrda bitta o'quvchining (№265 yoki №291, младшая C) shartnoma narxi 150 000, ledgerda esa 300 000 deb olingan. Narx o'zgarishi qaysi oydan kuchga kirishini tekshirish kerak.
+
+---
+
 ## 6. Ochiq savollar (backend / egasi javob berishi kerak)
 
 1. Daqiqasi yo'q (`minute = null`) almashtirishlar qaysi tartibda tekshiriladi? Frontend ularni oldingi qatordan keyin qo'yadi.

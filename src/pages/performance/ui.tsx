@@ -193,3 +193,16 @@ export function Nb({ text }) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
   return <>{words.map((w, i) => <React.Fragment key={i}>{i > 0 && ' '}<span className="nt-nb">{w}</span></React.Fragment>)}</>;
 }
+
+export const digits = (v, max = 3) => String(v ?? '').replace(/\D/g, '').slice(0, max);
+
+/** minute input, never above `max` (the match length) */
+export function MinuteInput({ value, onChange, max }) {
+  return (
+    <div className="nt-minin">
+      <input className="input" inputMode="numeric" placeholder={tr('daq')} value={value} aria-label={tr('Daqiqa')}
+        onChange={(e) => { const v = digits(e.target.value); onChange(v !== '' && Number(v) > max ? String(max) : v); }} />
+      <span>’</span>
+    </div>
+  );
+}

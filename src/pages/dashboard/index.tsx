@@ -4,7 +4,7 @@ import { Icon } from '@/shared/ui/icons';
 import { Stat } from '@/shared/ui/stat';
 import { CountUp } from '@/shared/ui/count-up';
 import { Badge } from '@/shared/ui/status';
-import { apiGetAnalyticsKpis, apiGetDashboard, apiGetGroupsForSelect, apiGetSessions } from '@/shared/api';
+import { apiGetAnalyticsKpis, apiGetDashboard, apiGetGroupsForSelect, apiGetSessions, apiGetStudentsDynamics } from '@/shared/api';
 import { useT } from '@/shared/i18n/lang';
 import { fmt, fmtMln, fmtMoneyRoll, fmtDate, monthLabel, monthShort, weekdayLong, todayISO } from '@/shared/lib/format';
 import { paymentSourceLabel } from '@/shared/lib/labels';
@@ -12,8 +12,21 @@ import { Trend, ChartLegend } from '@/shared/ui/charts';
 import { MonthNav } from '@/shared/ui/month-nav';
 import { useSelectedMonth } from '@/shared/lib/selected-month';
 import { delta } from '@/shared/lib/analytics';
+import { loadBilledMonth } from '@/shared/lib/month-billing';
 
 const DEFAULT_CAPACITY = 25;
+
+/**
+ * Active students of a past month. The dashboard summary answers today's number whatever month is asked,
+ * so: the students billed that month (the same number Hisobotlar multiplies by the fee), else — a month
+ * before the contracts, or a role without that report — the roster at the end of the month. null = unknown.
+ */
+async function pastMonthStudents({ year, month, monthStart, monthEnd }, billed) {
+  if (billed?.students > 0) return billed.students;
+  const res = await apiGetStudentsDynamics({ from_date: monthStart, to_date: monthEnd, group_by: 'month' }).catch(() => null);
+  const row = (res?.data || []).find((r) => r.period === `${year}-${String(month).padStart(2, '0')}`);
+  return row ? Number(row.active_at_end) || 0 : null;
+}
 const SOURCE_COLORS = {
   payme: 'var(--viz-payme)', click: 'var(--viz-click)', cash: 'var(--viz-cash)',
   bank: 'var(--viz-bank)', other: 'var(--viz-other)',
@@ -163,6 +176,9 @@ export function Dashboard({ user, onNav, onOpenGroup }) {
   // the month before the chosen one, for the "against last month" delta
   const [prevSummary, setPrevSummary] = React.useState(null);
   const [kpis, setKpis] = React.useState(null);
+  // who was billed in the chosen month (expected income) and how many students it had; null = unknown
+  const [billed, setBilled] = React.useState(null);
+  const [monthStudents, setMonthStudents] = React.useState(null);
   const [monthLoading, setMonthLoading] = React.useState(true);
 
   React.useEffect(() => {
@@ -184,11 +200,15 @@ export function Dashboard({ user, onNav, onOpenGroup }) {
       apiGetDashboard({ year: period.year, month: period.month }),
       apiGetDashboard({ year: prev.getFullYear(), month: prev.getMonth() + 1 }),
       apiGetAnalyticsKpis({ from_date: period.monthStart, to_date: period.monthEnd }),
-    ]).then(([cur, before, k]) => {
+      loadBilledMonth(period.year, period.month).catch(() => null)
+        .then(async (b) => ({ b, n: period.isCurrent ? null : await pastMonthStudents(period, b) })),
+    ]).then(([cur, before, k, bill]) => {
       if (!alive) return;
       setSummary(cur.status === 'fulfilled' ? (cur.value?.data || null) : null);
       setPrevSummary(before.status === 'fulfilled' ? (before.value?.data || null) : null);
       setKpis(k.status === 'fulfilled' ? (k.value?.data || null) : null);
+      setBilled(bill.value?.b || null);
+      setMonthStudents(bill.value?.n ?? null);
     }).finally(() => alive && setMonthLoading(false));
     return () => { alive = false; };
   }, [period.year, period.month, period.version]);
@@ -204,7 +224,8 @@ export function Dashboard({ user, onNav, onOpenGroup }) {
   const m30 = summary?.selected_month || summary?.last_30_days;
   const monthName = `${monthLabel(period.month - 1, lang)} ${period.year}`;
   const sessionsToday = summary?.today_sessions ?? todaySessions.length;
-  const dash = loading && monthLoading ? '…' : null;
+  // this month: today's roster; a past month: that month's own number, never today's
+  const activeStudents = period.isCurrent ? Number(summary?.active_students) || 0 : monthStudents;
   const totalDebt = Number(summary?.total_debt ?? summary?.total_outstanding ?? 0) || 0;
 
   const sortedSessions = [...todaySessions].sort((a, b) => (minutesOf(a.start_time) ?? 0) - (minutesOf(b.start_time) ?? 0));
@@ -224,11 +245,12 @@ export function Dashboard({ user, onNav, onOpenGroup }) {
       paidCount,
       avgCheck: paidCount ? total / paidCount : 0,
       monthDelta: prevTotal != null && monthly ? delta(total, prevTotal) : null,
-      mrr: Number(kpis?.mrr) || 0,
+      // the month's plan as in Hisobotlar → Moliya; the kpis one is today's whatever month is asked
+      mrr: billed?.total > 0 ? billed.total : period.isCurrent ? Number(kpis?.mrr) || 0 : 0,
       sourceItems: (m30?.source_breakdown || []).filter(b => Number(b.amount) > 0)
         .map(b => ({ id: b.source, label: label(b.source), value: Number(b.amount), color: SOURCE_COLORS[b.source] || 'var(--viz-other)' })),
     };
-  }, [m30, prevSummary, kpis, monthly, t]);
+  }, [m30, prevSummary, kpis, billed, period.isCurrent, monthly, t]);
 
   return (
     <div>
@@ -250,14 +272,16 @@ export function Dashboard({ user, onNav, onOpenGroup }) {
       </div>
 
       <div className="grid-4">
-        <Stat feature label={t('dashboard_stat_active_students')} value={dash ?? (Number(summary?.active_students) || 0)}
-          icon={I.Users} onClick={() => onNav('students')}/>
+        {/* the students list only knows today's roster, so a past month's number opens nothing */}
+        <Stat feature label={t('dashboard_stat_active_students')} value={monthLoading ? '…' : activeStudents ?? '—'}
+          sub={period.isCurrent ? null : monthName}
+          icon={I.Users} onClick={period.isCurrent ? () => onNav('students') : undefined}/>
         <SessionsKpi loading={loading} total={Number(sessionsToday) || 0} sessions={sortedSessions} nowMin={nowMin} t={t}
           onClick={() => onNav('sessions')}/>
         <RevenueKpi loading={monthLoading} total={Number(m30?.total_inflow) || 0} breakdown={m30?.source_breakdown} lang={lang} t={t}
           title={monthly ? `${t('dash_revenue')} · ${monthName}` : t('dashboard_stat_monthly')}
           onClick={() => onNav('transactions')}/>
-        <DebtKpi loading={monthLoading} debtors={Number(summary?.total_debtors) || 0} active={Number(summary?.active_students) || 0}
+        <DebtKpi loading={monthLoading} debtors={Number(summary?.total_debtors) || 0} active={activeStudents || 0}
           totalDebt={totalDebt} debtLabel={monthly ? t('dash_debt') : t('dash_total_debt')}
           title={monthly ? `${t('dashboard_stat_debtors')} · ${monthName}` : undefined} t={t} onClick={() => onNav('reports-debtors')}/>
       </div>

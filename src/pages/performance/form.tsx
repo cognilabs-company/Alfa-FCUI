@@ -9,12 +9,11 @@ import { DateInput } from '@/shared/ui/date-picker';
 import { notify, confirmDialog } from '@/shared/ui/dialogs';
 import { todayISO } from '@/shared/lib/format';
 import { avatarColor } from '@/shared/lib/avatar';
-import { CardHead, Crest, Choice, LiveDot, BallGlyph, AssistGlyph, SubGlyph } from './ui';
+import { CardHead, Crest, Choice, LiveDot, BallGlyph, AssistGlyph, SubGlyph, MinuteInput, digits } from './ui';
 import { DEFAULT_DURATION, DURATION_MAX, validDuration, storedDuration, apiHasDuration, initials, goalKind, goalPayload, GOAL, OWN_GOAL, OPP_OWN_GOAL } from './lib';
 import { tr } from './i18n';
 
 const I = Icon;
-const digits = (v, max = 3) => String(v ?? '').replace(/\D/g, '').slice(0, max);
 const MAX_MINUTE = DURATION_MAX; // minutes may run past the set length (stoppage time) — only the API limit caps them
 const DURATION_PRESETS = [40, 50, 60, 70, 80, 90];
 
@@ -27,17 +26,6 @@ function Stepper({ value, onChange, label }) {
       <input inputMode="numeric" value={value} aria-label={label}
         onChange={(e) => onChange(digits(e.target.value, 2))} onBlur={() => onChange(Number(value) || 0)} />
       <button type="button" onClick={() => onChange(n + 1)} aria-label={label + ': ' + tr('oshirish')}>+</button>
-    </div>
-  );
-}
-
-/** minute input, never above `max` (the match length) */
-function MinuteInput({ value, onChange, max }) {
-  return (
-    <div className="nt-minin">
-      <input className="input" inputMode="numeric" placeholder={tr('daq')} value={value} aria-label={tr('Daqiqa')}
-        onChange={(e) => { const v = digits(e.target.value); onChange(v !== '' && Number(v) > max ? String(max) : v); }} />
-      <span>’</span>
     </div>
   );
 }
@@ -552,6 +540,18 @@ export function MatchForm({ groups, oppGroups, seasonYear, initial, defaultGroup
   async function save() {
     const found = saveProblems();
     if (found.length) { setAttempted(true); setErrModal({ items: found }); return; }
+    // closing a match with goals nobody is credited for: say so once (the desk asks the same when it ends a live match)
+    const noScorer = Math.max(0, (Number(homeScore) || 0) - goalCount.h) + (type === 'int' ? Math.max(0, (Number(awayScore) || 0) - goalCount.a) : 0);
+    if (status === 'finished' && initial?.status !== 'finished' && noScorer > 0 && Object.values(lineup).some((v) => v && v !== 'out')) {
+      const anyway = await confirmDialog(tr('{n} ta golning muallifi kiritilmagan. Golchilarsiz saqlansinmi?', { n: noScorer }),
+        { tone: 'info', title: tr('Gollarni kim urdi?'), confirmText: tr('Golchisiz saqlash'), cancelText: tr('Gollarni kiritish') });
+      if (!anyway) {
+        const blank = goals.filter((g) => !g.student_id && g.kind !== OPP_OWN_GOAL).length;
+        setGoals((p) => [...p, ...Array.from({ length: Math.max(0, noScorer - blank) }, () => ({ uid: rowId(), kind: GOAL, student_id: '', minute: '', assist_student_id: '' }))]);
+        requestAnimationFrame(() => reveal('goals'));
+        return;
+      }
+    }
     const payload = {
       season_year: seasonYear,
       match_date: date || null,

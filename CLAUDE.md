@@ -31,12 +31,18 @@ React 18 + Vite 5 SPA (JS-style TSX, most files `// @ts-nocheck`), TanStack Quer
 - Save-blocking problems (`saveProblems()` in form.tsx → `{msg, at, fix}`) open a centred "Saqlab bo‘lmadi" dialog (also for server 4xx) with "Hisobni N ga moslash" / "Gollarni ko‘rish"; `reveal(at)` scrolls (block start + scroll-margin) and flashes `.nt-flash`. After the first failed save the bottom bar shows "⚠ N ta xato — ko‘rish" and a count on the save button.
 - Form drafts: localStorage `nt-match-draft:<season>:<id|new>` (+ `base` = server snapshot); a reload with a draft reopens the form; saved/"Bekor" drops it; a draft older than the server data (`updated_at`, else snapshot compare) asks before restoring.
 - Local UI checks: mock-API Playwright harness in `~/.cache/alfa-nt-harness/` (`harness.py`, `cards.py`, `flows.py`; vite on :5191).
-- Live desk (`useLiveSync`): optimistic local state, one request in flight, consecutive state PATCHes merged — never block a click on a request.
+- Live desk (`useLiveSync`): optimistic local state, one request in flight, consecutive state PATCHes merged — never block a click on a request. PUT payloads are built when sent, on what the server has accepted; a refused goal/sub is rolled back.
+- Ending a live match with more of our goals than scorers opens `finish-goals.tsx` ("Gollarni kim urdi?"; minute prefilled from the "+" clicks; ending without scorers stays possible; goals + status go in one PUT). The form asks the same once when a match is saved as finished. Harness: `finish.py`.
 
 ## O‘quvchini muzlatish (freeze)
 - `src/pages/students/freeze.tsx` (`FreezeBadge`, `FreezeModal`, `FreezePanel`, end modal), `src/shared/lib/freeze.ts` (`useFreezeSupport` = OpenAPI has `/students/{student_id}/freezes`, `isFrozenOn(student, date)`), API in `shared/api/students.ts`. Gate is open on prod (OpenAPI lists the path). Contract + billing rules: `docs/BACKEND_TALABLAR.md` (one spec for all pending backend work).
 - End = `resume_date` (first active day; backend stores end_date = resume − 1). Frozen students are left out of attendance (session date; already-marked stay), Natijalar lineups (`useGroupRosterQuery(..., onDate)` → roster `?on_date=` + local `rosterNotFrozen` by match date; saved players stay) and the group card's fallback active count. Frontend never computes money.
 - Harness: `freeze.py` (FREEZE=0 → hidden, LIVE_OPENAPI=1 → real prod OpenAPI, rest mocked), `frozen_roster.py`, `smoke_prod.py` (deployed alpha.cognilabs.org bundle + mocked API, real OpenAPI only; no writes).
+
+## Pul hisoboti (reports, dashboard)
+- `shared/lib/month-billing.ts` `loadBilledMonth`: fee-distribution (counts closed months too) − waived-months = monthly-ledger `expected`; used by Moliya, Kutilgan daromad and the dashboard. Don't show raw fee-distribution counts for a month.
+- Dashboard "Faol o'quvchi": current month = summary `active_students` (clickable); a past month = billed students of that month, else students-dynamics `active_at_end`, not clickable (the summary/kpis endpoints answer today's number for any month).
+- "Real tushgan pul" = money by payment date, whatever month it pays for, so it can exceed "kutilgan". Attendance marks carry no date: `attendance-strip.tsx` takes it from the session.
 
 ## Conventions
 - Commit messages: conventional (`fix(performance): …`), end with Co-Authored-By line.

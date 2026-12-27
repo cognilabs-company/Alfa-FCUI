@@ -3,8 +3,9 @@ import React from 'react';
 import { Icon } from '@/shared/ui/icons';
 import { useT } from '@/shared/i18n/lang';
 import { Stat } from '@/shared/ui/stat';
-import { apiGetFeeDistribution, apiGetFinanceReport, apiGetMonthlyLedger, apiGetProfitReport, apiGetProfitTrend } from '@/shared/api';
+import { apiGetFinanceReport, apiGetMonthlyLedger, apiGetProfitReport, apiGetProfitTrend } from '@/shared/api';
 import { fmt, fmtMoneyRoll, monthLabel } from '@/shared/lib/format';
+import { loadBilledMonth } from '@/shared/lib/month-billing';
 import { paymentSourceLabel } from '@/shared/lib/labels';
 import { CATEGORY_COLOR, STATUS_TONE, categoryLabel } from '@/shared/lib/expenses';
 import { moneyTone } from '@/shared/ui/status';
@@ -126,15 +127,15 @@ export function LedgerTab({ period, onNav }) {
   // range mode: one row per month of the range
   const [trend, setTrend] = React.useState(null);
   const { from_date, to_date, isRange } = period;
-  // the month's contract plan by fee ("300 000 × 134"), adding up to income.expected
-  const [feeMix, setFeeMix] = React.useState([]);
+  // the month's contract plan by fee ("300 000 × 133"), adding up to income.expected (closed months left out)
+  const [billed, setBilled] = React.useState(null);
 
   React.useEffect(() => {
     let alive = true;
-    setFeeMix([]);
+    setBilled(null);
     if (isRange) return;
-    apiGetFeeDistribution({ year: period.year, month: period.month })
-      .then(res => alive && setFeeMix(res?.data?.by_fee || []))
+    loadBilledMonth(period.year, period.month)
+      .then(res => alive && setBilled(res))
       .catch(() => {});
     return () => { alive = false; };
   }, [isRange, period.year, period.month, period.version]);
@@ -270,7 +271,13 @@ export function LedgerTab({ period, onNav }) {
                 // the full monthly plan, before part-month joiners are prorated
                 income.mrr != null && <div className="stat-sub">{t('lg_mrr_line').replace('{amount}', money(income.mrr))}</div>
               )}
-              <FeeMix fees={feeMix} title={t('contracts_fee_mix_tip')}/>
+              <FeeMix fees={billed?.byFee} title={t('contracts_fee_mix_tip')}/>
+              {billed?.adjust > 0 && <div className="stat-sub">{t('fd_part_frozen')}: −{money(billed.adjust)}</div>}
+              {billed?.closed?.length > 0 && (
+                <div className="stat-sub" data-testid="lg-closed" title={billed.closed.map(w => w.student_name).join(', ')}>
+                  {t('fd_closed').replace('{n}', billed.closed.length)}
+                </div>
+              )}
             </Stat>
             <Stat label={t('pf_cash_collected')} tone="success" icon={I.HandCoins} value={received ?? '—'} format={fmtMoneyRoll} unit={received != null ? t('currency') : undefined}
               sub={received != null ? money(received) : null}>

@@ -8,6 +8,7 @@ import { SearchableSelect } from '@/shared/ui/controls';
 import { notify } from '@/shared/ui/dialogs';
 import { outcome, outWord, fmtLong, scorersOf, matchEvents, toPayload, surname, sideList, creditGroup, goalPayload, GOAL, OWN_GOAL, OPP_OWN_GOAL, matchDuration, storedDuration, apiHasDuration, timelineSpan, DURATION_MAX } from './lib';
 import { CardHead, Choice, Nb, Crest, StatusChip, LiveDot, BallGlyph, AssistGlyph, SubGlyph } from './ui';
+import { FinishGoals, missingScorers } from './finish-goals';
 import { tr } from './i18n';
 
 const I = Icon;
@@ -320,8 +321,19 @@ export function useLiveSync(m, onChanged, api = { patch: apiPatchPerformanceMatc
       const op = queue.current.shift();
       try {
         if (op.kind === 'patch') await api.patch(idRef.current, op.data);
-        else await api.put(idRef.current, op.payload);
-      } catch (e) { failed = true; notify.error(e.message || tr('Xatolik')); }
+        else {
+          // built only now, on what the server has accepted so far: a refused goal can't come back in the next save
+          const p = JSON.parse(JSON.stringify(baseRef.current));
+          op.mutate(p);
+          p.live_minute = stRef.current.minute; p.home_score = stRef.current.home; p.away_score = stRef.current.away; p.duration_minutes = stRef.current.duration;
+          await api.put(idRef.current, p);
+          baseRef.current = p;
+        }
+        op.done?.(true);
+      } catch (e) {
+        failed = true; notify.error(e.message || tr('Xatolik'));
+        op.done?.(false);
+      }
     }
     running.current = false;
     setPhase(failed ? 'error' : 'saved');
@@ -333,12 +345,8 @@ export function useLiveSync(m, onChanged, api = { patch: apiPatchPerformanceMatc
     else queue.current.push({ kind: 'patch', data: { ...data } });
     run();
   }
-  function put(mutate) {
-    const p = JSON.parse(JSON.stringify(baseRef.current));
-    mutate(p);
-    p.live_minute = stRef.current.minute; p.home_score = stRef.current.home; p.away_score = stRef.current.away; p.duration_minutes = stRef.current.duration;
-    baseRef.current = p;
-    queue.current.push({ kind: 'put', payload: p });
+  function put(mutate, done) {
+    queue.current.push({ kind: 'put', mutate, done });
     run();
   }
 
@@ -359,30 +367,42 @@ export function useLiveSync(m, onChanged, api = { patch: apiPatchPerformanceMatc
     bumpMinute: (d) => setMinute(stRef.current.minute + d),
     bumpScore: (side, d) => setScore(side, (side === 'h' ? stRef.current.home : stRef.current.away) + d),
     /** a goal that counts for `side`; own goals: studentId is the player who put it into their own net */
-    addGoal(side, studentId, assistId, kind = GOAL) {
+    addGoal(side, studentId, assistId, kind = GOAL, done) {
       const key = side === 'h' ? 'home' : 'away';
       setLocal({ [key]: stRef.current[key] + 1 });
       const minute = stRef.current.minute;
       const g = kind === OPP_OWN_GOAL ? goalPayload({ kind, minute, group_id: m.home_group_id })
         : goalPayload({ kind, student_id: Number(studentId), minute, assist_student_id: kind === GOAL && assistId ? Number(assistId) : null });
-      put((p) => { p.goals = [...p.goals, g]; });
+      // refused → the goal leaves the scoreboard too
+      put((p) => { p.goals = [...p.goals, g]; }, (ok) => { if (!ok) setLocal({ [key]: Math.max(0, stRef.current[key] - 1) }); done?.(ok); });
     },
-    addSub(outId, inId) {
+    addSub(outId, inId, done) {
+      const minute = stRef.current.minute;
       put((p) => {
-        p.subs = [...p.subs, { out_student_id: Number(outId), in_student_id: Number(inId), minute: stRef.current.minute }];
+        p.subs = [...p.subs, { out_student_id: Number(outId), in_student_id: Number(inId), minute }];
         // the incoming player must be in the lineup as 'sub' so they count as on-field afterwards
         // (also when they had been marked "O'ynamadi" — they did play after all)
         const has = p.participations.find((pp) => pp.student_id === Number(inId));
         if (!has) p.participations = [...p.participations, { student_id: Number(inId), status: 'sub' }];
         else if (has.status !== 'sub' && has.status !== 'start') p.participations = p.participations.map((pp) => (pp.student_id === Number(inId) ? { ...pp, status: 'sub' } : pp));
-      });
+      }, done);
     },
-    // a match with no length yet gets the minute it ended at as its duration
-    finish: () => {
+    /**
+     * Ends the match; a match with no length yet gets the minute it ended at as its duration.
+     * goals = scorers named at the end: they go with the status in one save, so the match is never
+     * closed without them. Resolves to false when the server refused (the match stays live).
+     */
+    finish: (goals = []) => {
       const { minute, duration } = stRef.current;
       const data = { status: 'finished', live_minute: minute };
-      if (duration == null && minute >= 1) { data.duration_minutes = Math.min(DURATION_MAX, minute); setLocal({ duration: data.duration_minutes }); }
-      patch(data);
+      const len = duration == null && minute >= 1 ? Math.min(DURATION_MAX, minute) : null;
+      if (!goals.length) {
+        if (len) { data.duration_minutes = len; setLocal({ duration: len }); }
+        patch(data);
+        return Promise.resolve(true);
+      }
+      if (len) setLocal({ duration: len });
+      return new Promise((resolve) => put((p) => { p.goals = [...p.goals, ...goals]; p.status = 'finished'; }, resolve));
     },
   };
 }
@@ -400,6 +420,14 @@ function LiveDesk({ m, onChanged, ownGoals = false }) {
   const [pendingSubs, setPendingSubs] = React.useState([]);
   React.useEffect(() => { setPendingSubs([]); }, [m.subs.length]);
   const allSubs = [...m.subs, ...pendingSubs];
+  // minutes at which "+" was pressed for our side: a head start when the scorers are asked at the end
+  const plusAt = React.useRef({ h: [], a: [] });
+  const bump = (side, d) => {
+    if (d > 0) plusAt.current[side].push(minute); else plusAt.current[side].pop();
+    live.bumpScore(side, d);
+  };
+  const [finishing, setFinishing] = React.useState(false);
+  const missing = missingScorers(m, { home: st.home - pendingGoals.h, away: st.away - pendingGoals.a });
 
   const homeId = m.home_group_id, awayId = m.away_group_id;
   const sideGroup = (s) => (s === 'h' ? homeId : awayId);
@@ -420,6 +448,16 @@ function LiveDesk({ m, onChanged, ownGoals = false }) {
     pendingSubs.filter((s) => s.group_id === gid && !res.some((p) => p.student_id === s.in_student_id) && !subbedOut.has(s.in_student_id))
       .forEach((s) => res.push({ student_id: s.in_student_id, student_name: fromRoster[s.in_student_id] || '—', group_id: gid, status: 'sub' }));
     return res;
+  };
+  // everyone who was on the pitch at any time (starters and those who came on), for the scorers asked at the end
+  const played = (gid) => {
+    const now = onField(gid), ids = new Set(now.map((p) => p.student_id));
+    const cameOn = new Set(allSubs.filter((s) => s.group_id === gid).map((s) => s.in_student_id));
+    return [...now, ...lineup(gid).filter((p) => !ids.has(p.student_id) && (p.status === 'start' || cameOn.has(p.student_id)))];
+  };
+  const lastMinutes = (side) => {
+    const known = plusAt.current[side].slice(-missing[side] || Infinity);
+    return [...Array(Math.max(0, missing[side] - known.length)).fill(''), ...known];
   };
   // candidates to come IN = whole roster minus those on the field and those already subbed off
   const inCandidates = (gid) => {
@@ -449,11 +487,11 @@ function LiveDesk({ m, onChanged, ownGoals = false }) {
       <div className={'nt-desk-side ' + side + (on ? ' on' : '')}>
         <div className="id"><Crest name={name} ours={isH || m.is_internal} size="sm" /><b title={name}>{name}</b></div>
         <div className="nt-desk-score">
-          <button type="button" className="nt-sc-adj" onClick={() => live.bumpScore(side, -1)} disabled={score <= Math.max(0, logged)}
+          <button type="button" className="nt-sc-adj" onClick={() => bump(side, -1)} disabled={score <= Math.max(0, logged)}
             title={logged > 0 && score <= logged ? tr('{n} ta gol kiritilgan — kamaytirish uchun golni “Tahrirlash”da o‘chiring', { n: logged }) : undefined}
             aria-label={tr('{name}: hisobni kamaytirish', { name })}>−</button>
           <div className="sc nt-tab" key={score}>{score}</div>
-          <button type="button" className="nt-sc-adj" onClick={() => live.bumpScore(side, 1)} aria-label={tr('{name}: hisobni oshirish', { name })}>+</button>
+          <button type="button" className="nt-sc-adj" onClick={() => bump(side, 1)} aria-label={tr('{name}: hisobni oshirish', { name })}>+</button>
         </div>
         <div className="acts">
           {(isH || m.is_internal)
@@ -504,16 +542,21 @@ function LiveDesk({ m, onChanged, ownGoals = false }) {
           onField={pick.ownOnly ? [] : onField(sideGroup(pick.side))}
           ownField={m.is_internal ? onField(sideGroup(pick.side === 'h' ? 'a' : 'h')) : (pick.side === 'a' ? onField(homeId) : [])}
           kinds={pick.ownOnly ? [OWN_GOAL] : !ownGoals ? [GOAL] : m.is_internal ? [GOAL, OWN_GOAL] : [GOAL, OPP_OWN_GOAL]}
-          onAdd={(side, a, b, k) => { live.addGoal(side, a, b, k); setPendingGoals((p) => ({ ...p, [side]: p[side] + 1 })); setPick(null); }} onCancel={() => setPick(null)} />
+          onAdd={(side, a, b, k) => { live.addGoal(side, a, b, k, (ok) => { if (!ok) setPendingGoals((p) => ({ ...p, [side]: Math.max(0, p[side] - 1) })); }); setPendingGoals((p) => ({ ...p, [side]: p[side] + 1 })); setPick(null); }} onCancel={() => setPick(null)} />
       )}
       {pick && pick.kind === 'sub' && (
         <SubPick key={'s' + pick.side} side={pick.side} team={pick.side === 'h' ? m.home_group_name : m.away_name} minute={minute}
-          onField={onField(sideGroup(pick.side))} bench={inCandidates(sideGroup(pick.side))} onAdd={(side, o, i) => { live.addSub(o, i); setPendingSubs((p) => [...p, { group_id: sideGroup(side), out_student_id: Number(o), in_student_id: Number(i) }]); setPick(null); }} onCancel={() => setPick(null)} />
+          onField={onField(sideGroup(pick.side))} bench={inCandidates(sideGroup(pick.side))} onAdd={(side, o, i) => { const s = { group_id: sideGroup(side), out_student_id: Number(o), in_student_id: Number(i), minute }; live.addSub(o, i, (ok) => { if (!ok) setPendingSubs((p) => p.filter((x) => x !== s)); }); setPendingSubs((p) => [...p, s]); setPick(null); }} onCancel={() => setPick(null)} />
       )}
 
       <div className="nt-desk-foot">
-        <button className="btn primary nt-finish" onClick={() => live.finish()}><I.Check size={16} weight="bold" /> {tr('O‘yinni yakunlash')}</button>
+        <button className="btn primary nt-finish" onClick={() => (missing.h + missing.a > 0 ? setFinishing(true) : live.finish())}><I.Check size={16} weight="bold" /> {tr('O‘yinni yakunlash')}</button>
       </div>
+      {finishing && (
+        <FinishGoals m={m} missing={missing} minutes={{ h: lastMinutes('h'), a: lastMinutes('a') }} subs={allSubs} ownGoals={ownGoals}
+          players={{ h: played(homeId), a: m.is_internal ? played(awayId) : [] }}
+          onFinish={(goals) => live.finish(goals)} onClose={() => setFinishing(false)} />
+      )}
     </section>
   );
 }
