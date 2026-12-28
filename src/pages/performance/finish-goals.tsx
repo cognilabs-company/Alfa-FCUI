@@ -1,7 +1,7 @@
 // @ts-nocheck
 /*
  * Ending a live match whose scoreline has more of our goals than scorers ("+" on the desk, or a score typed
- * when the match was created): asks who scored each of them before the match is closed.
+ * when the match was created): the match can't be closed until each of them has a scorer (owner, 2026-12-28).
  */
 import React from 'react';
 import { Icon } from '@/shared/ui/icons';
@@ -35,7 +35,7 @@ export function minuteProblem(subs, id, minute, name) {
  * missing: {h, a} · players: {h: [{student_id, student_name}], a: […]} — everyone who was on the pitch
  * minutes: {h: [..], a: [..]} — when "+" was pressed, to start the row with · onFinish(goals) → Promise<bool>
  */
-export function FinishGoals({ m, missing, players, minutes, subs, ownGoals, onFinish, onClose }) {
+export function FinishGoals({ m, missing, players, minutes, subs, ownGoals, onFinish, onClose, onEdit }) {
   const [rows, setRows] = React.useState(() => ['h', 'a'].flatMap((side) => Array.from({ length: missing[side] }, (_, i) => ({
     key: side + i, side, kind: GOAL, scorer: '', assist: '', minute: minutes[side][i] ?? '' }))));
   const [busy, setBusy] = React.useState(false);
@@ -68,16 +68,17 @@ export function FinishGoals({ m, missing, players, minutes, subs, ownGoals, onFi
       subtitle={tr('{n} ta golning muallifi kiritilmagan', { n: total })}
       footer={<>
         <button type="button" className="btn ghost" onClick={onClose} disabled={busy}>{tr('O‘yinga qaytish')}</button>
-        {left > 0 && <button type="button" className="btn" onClick={finish} disabled={busy || bad} data-testid="finish-anyway">
-          {filled.length ? tr('{n} tasi noma’lum — yakunlash', { n: left }) : tr('Golchisiz yakunlash')}</button>}
         <button type="button" className="btn primary" onClick={finish} disabled={busy || bad || left > 0} data-testid="finish-save">
           <I.Check size={15} weight="bold" /> {busy ? tr('Saqlanmoqda') : tr('Saqlash va yakunlash')}</button>
       </>}>
       <div className="nt-fing" data-testid="finish-goals">
+        <div className="alert warning" data-testid="finish-rule"><I.AlertTriangle size={16} />
+          <span>{tr('Har bir golning muallifi belgilanmaguncha o‘yinni yakunlab bo‘lmaydi. Hisob xato bo‘lsa, o‘yinga qaytib “−” bilan to‘g‘rilang.')}</span></div>
         {['h', 'a'].filter((s) => missing[s] > 0).map((side) => (
           <section key={side}>
             <div className="nt-fing-t"><Crest name={teamName(side)} ours size="xs" /><b>{teamName(side)}</b></div>
-            {players[side].length === 0 && <div className="nt-muted">{tr('Maydonda o‘yinchi yo‘q — avval “Tahrirlash”da tarkibni (Asosiy) belgilang.')}</div>}
+            {players[side].length === 0 && <div className="nt-fing-none"><span className="nt-muted">{tr('Maydonda o‘yinchi yo‘q — avval “Tahrirlash”da tarkibni (Asosiy) belgilang.')}</span>
+              {onEdit && <button type="button" className="btn sm" onClick={onEdit} data-testid="finish-lineup">{tr('Tarkibni kiritish')}</button>}</div>}
             {rows.filter((r) => r.side === side).map((r, i) => {
               const opts = listFor(r).map((p) => ({ value: String(p.student_id), label: p.student_name }));
               const err = done(r) ? problem(r) : null;

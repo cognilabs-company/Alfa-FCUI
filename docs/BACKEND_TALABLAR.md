@@ -339,6 +339,17 @@ Frontend 1 va 2-bandni o'zi to'g'rilab ko'rsatadi, lekin manba backendda tuzatil
 
 ---
 
+## 5b. Golchisi belgilanmagan o'yinni yakunlab bo'lmasin — YANGI (egasi so'ragan, 2026-12-28)
+
+Hozir server `status: "finished"` ni golchilar yo'q bo'lsa ham qabul qiladi (misol: №85 o'yin, 28.12.2026, 1:0, `goals: []`). Sayt buni bloklaydi, lekin eski ilova yoki ochiq qolgan eski sahifa orqali baribir o'tib ketadi.
+
+- Qayerda: `POST .../performance/matches`, `PUT /coach/performance/matches/{id}`, `PATCH /coach/performance/matches/{id}/state`.
+- Qoida: natijadagi holat `finished` bo'lsa, bizning har bir tomon uchun `score − shu tomonga yozilgan gollar > 0` bo'lmasin. Tashqi o'yinda faqat `home` tekshiriladi, ichki o'yinda ikkala tomon ham. `own_goal` qarshi tomonga, `opponent_own_goal` `group_id` tomoniga yoziladi.
+- Istisno: avvaldan `finished` bo'lgan o'yinda golchisiz gollar soni oshmasa, tahrirlashga ruxsat.
+- Xato: `400`, `detail`: `"Cannot finish: 2 goals without a scorer (home)"`. Matn saytda tarjima qilingan.
+
+---
+
 ## 6. Ochiq savollar (backend / egasi javob berishi kerak)
 
 1. Daqiqasi yo'q (`minute = null`) almashtirishlar qaysi tartibda tekshiriladi? Frontend ularni oldingi qatordan keyin qo'yadi.
