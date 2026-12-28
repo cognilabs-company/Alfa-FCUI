@@ -124,6 +124,7 @@ const RULES = [
   [/^Goal (\d+): (?:the )?bench player (\d+) (?:was not|wasn't) substituted (?:in|on).*$/i, "$1-gol: zaxiradagi o'yinchi (ID $2) almashtirib kiritilmagan", 'Гол $1: запасной игрок (ID $2) не выходил на замену'],
   [/^Goal (\d+): (?:the )?player (\d+) came on at (\d+)['’]?,? (?:but )?(?:the )?goal (?:is )?at (\d+)['’]?.*$/i, "$1-gol: o'yinchi (ID $2) $3’ da kirgan, gol esa $4’ da", 'Гол $1: игрок (ID $2) вышел на $3’, а гол на $4’'],
   [/^Goal (\d+): (?:the )?player (\d+) was substituted off at (\d+)['’]?,? (?:but )?(?:the )?goal (?:is )?at (\d+)['’]?.*$/i, "$1-gol: o'yinchi (ID $2) $3’ da almashtirilib chiqqan, gol esa $4’ da", 'Гол $1: игрок (ID $2) заменён на $3’, а гол на $4’'],
+  [/^Cannot finish: (\d+) goals? without a scorer.*$/i, "$1 ta golning muallifi belgilanmagan — o'yinni yakunlab bo'lmaydi", 'Матч нельзя завершить: голов без автора — $1'],
   [/^Goal (\d+): (?:the )?assist cannot be the scorer.*$/i, "$1-gol: assist gol urganning o'zi bo'lolmaydi", 'Гол $1: ассистент не может быть автором гола'],
   [/^Goal (\d+): (?:the )?assist must be from the scorer['’]?s team.*$/i, "$1-gol: assist gol urgan bilan bir jamoadan bo'lishi kerak", 'Гол $1: ассистент должен быть из команды автора гола'],
   [/^Goal (\d+): own goals? cannot have an assist.*$/i, "$1-gol: avtogolda assist bo'lmaydi", 'Гол $1: у автогола не бывает ассиста'],

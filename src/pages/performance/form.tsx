@@ -11,6 +11,7 @@ import { todayISO } from '@/shared/lib/format';
 import { avatarColor } from '@/shared/lib/avatar';
 import { CardHead, Crest, Choice, LiveDot, BallGlyph, AssistGlyph, SubGlyph, MinuteInput, digits } from './ui';
 import { DEFAULT_DURATION, DURATION_MAX, validDuration, storedDuration, apiHasDuration, initials, goalKind, goalPayload, GOAL, OWN_GOAL, OPP_OWN_GOAL } from './lib';
+import { missingScorers } from './finish-goals';
 import { tr } from './i18n';
 
 const I = Icon;
@@ -508,6 +509,15 @@ export function MatchForm({ groups, oppGroups, seasonYear, initial, defaultGroup
       if (scoreShort.h) add(tr('{team}: hisob {s}, kiritilgan gollar {g}', { team: groupName, s: Number(homeScore) || 0, g: goalCount.h }), 'score', { side: 'h', to: goalCount.h });
       if (scoreShort.a) add(tr('{team}: hisob {s}, kiritilgan gollar {g}', { team: awayLabel, s: Number(awayScore) || 0, g: goalCount.a }), 'score', { side: 'a', to: goalCount.a });
     }
+    // a finished match needs a scorer for each of our goals (owner, 2026-12-28). A match that was already finished
+    // without some of them stays editable, but no new unnamed goal can be added to it.
+    if (status === 'finished' && groupId) {
+      const was = initial?.status === 'finished' && Boolean(initial.is_internal) === (type === 'int')
+        ? missingScorers(initial, { home: initial.home_score, away: initial.away_score }) : { h: 0, a: 0 };
+      const need = (team, n, before) => { if (n > before) out.push({ msg: tr('{team}: {n} ta golning muallifi belgilanmagan — golchini tanlang yoki hisobni to‘g‘rilang', { team, n: n - before }), at: 'goals', scorers: n - before }); };
+      need(groupName, (Number(homeScore) || 0) - goalCount.h, was.h);
+      if (type === 'int') need(awayLabel, (Number(awayScore) || 0) - goalCount.a, was.a);
+    }
     return out;
   }
   const [attempted, setAttempted] = React.useState(false); // after the first failed save, problems stay visible
@@ -539,18 +549,12 @@ export function MatchForm({ groups, oppGroups, seasonYear, initial, defaultGroup
 
   async function save() {
     const found = saveProblems();
-    if (found.length) { setAttempted(true); setErrModal({ items: found }); return; }
-    // closing a match with goals nobody is credited for: say so once (the desk asks the same when it ends a live match)
-    const noScorer = Math.max(0, (Number(homeScore) || 0) - goalCount.h) + (type === 'int' ? Math.max(0, (Number(awayScore) || 0) - goalCount.a) : 0);
-    if (status === 'finished' && initial?.status !== 'finished' && noScorer > 0 && Object.values(lineup).some((v) => v && v !== 'out')) {
-      const anyway = await confirmDialog(tr('{n} ta golning muallifi kiritilmagan. Golchilarsiz saqlansinmi?', { n: noScorer }),
-        { tone: 'info', title: tr('Gollarni kim urdi?'), confirmText: tr('Golchisiz saqlash'), cancelText: tr('Gollarni kiritish') });
-      if (!anyway) {
-        const blank = goals.filter((g) => !g.student_id && g.kind !== OPP_OWN_GOAL).length;
-        setGoals((p) => [...p, ...Array.from({ length: Math.max(0, noScorer - blank) }, () => ({ uid: rowId(), kind: GOAL, student_id: '', minute: '', assist_student_id: '' }))]);
-        requestAnimationFrame(() => reveal('goals'));
-        return;
-      }
+    if (found.length) {
+      setAttempted(true); setErrModal({ items: found });
+      // rows to fill in are already waiting under the message
+      const need = found.reduce((n, p) => n + (p.scorers || 0), 0), blank = goals.filter((g) => !g.student_id && g.kind !== OPP_OWN_GOAL).length;
+      if (need > blank) setGoals((p) => [...p, ...Array.from({ length: need - blank }, () => ({ uid: rowId(), kind: GOAL, student_id: '', minute: '', assist_student_id: '' }))]);
+      return;
     }
     const payload = {
       season_year: seasonYear,

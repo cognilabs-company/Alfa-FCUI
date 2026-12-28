@@ -64,7 +64,7 @@ export function MatchDetail({ m, groups, ownGoals = false, readOnly = false, onB
         </div>
       </section>
 
-      {readOnly ? null : isLive ? <LiveDesk m={m} onChanged={onChanged} ownGoals={ownGoals} /> : (sched ? <StartLive m={m} onChanged={onChanged} /> : null)}
+      {readOnly ? null : isLive ? <LiveDesk m={m} onChanged={onChanged} ownGoals={ownGoals} onEdit={onEdit} /> : (sched ? <StartLive m={m} onChanged={onChanged} /> : null)}
 
       {events.some((e) => e.min != null) && <Timeline m={m} events={events} />}
 
@@ -407,7 +407,7 @@ export function useLiveSync(m, onChanged, api = { patch: apiPatchPerformanceMatc
   };
 }
 
-function LiveDesk({ m, onChanged, ownGoals = false }) {
+function LiveDesk({ m, onChanged, ownGoals = false, onEdit }) {
   const live = useLiveSync(m, onChanged);
   const { st, phase } = live;
   const minute = st.minute;
@@ -555,7 +555,7 @@ function LiveDesk({ m, onChanged, ownGoals = false }) {
       {finishing && (
         <FinishGoals m={m} missing={missing} minutes={{ h: lastMinutes('h'), a: lastMinutes('a') }} subs={allSubs} ownGoals={ownGoals}
           players={{ h: played(homeId), a: m.is_internal ? played(awayId) : [] }}
-          onFinish={(goals) => live.finish(goals)} onClose={() => setFinishing(false)} />
+          onFinish={(goals) => live.finish(goals)} onClose={() => setFinishing(false)} onEdit={onEdit} />
       )}
     </section>
   );

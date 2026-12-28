@@ -1325,6 +1325,8 @@ span.mini { display: inline-grid; place-items: center; width: 26px; height: 26px
 /* ---------------- Yakunlash: gollarni kim urdi (finish-goals.tsx) ---------------- */
 .nt-fing { display: grid; gap: 18px; }
 .nt-fing section { display: grid; gap: 10px; }
+.nt-fing .alert { margin: 0; }
+.nt-fing-none { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .nt-fing-t { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text); }
 .nt-fing-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
 .nt-fing-row.ok { border-color: color-mix(in srgb, var(--success) 45%, var(--border)); }
